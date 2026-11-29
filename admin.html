@@ -6,7 +6,7 @@
 <style>
 :root{--gold:#d9b568;--bg:#0d0d0d;--panel:#181818;--muted:#b7b1a6;--border:#4d4129}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#f5eddd;font:16px system-ui,-apple-system,Arial,sans-serif}header{padding:20px max(16px,env(safe-area-inset-left));border-bottom:1px solid var(--border);display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}header strong{color:var(--gold);letter-spacing:3px;font-size:24px}main{max-width:1100px;margin:auto;padding:16px 16px 50px}h1,h2{color:var(--gold)}h1{font-size:26px}h2{font-size:19px;margin:0 0 14px}.card{padding:18px;border:1px solid var(--border);background:var(--panel);border-radius:14px;margin:14px 0}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}.twocol{display:grid;grid-template-columns:1fr 1fr;gap:14px}@media(max-width:760px){.twocol{grid-template-columns:1fr}}label{display:block;color:var(--gold);font-size:14px;margin-bottom:6px}input,select,button{font:inherit;max-width:100%}input,select{background:#0d0d0d;color:#fff;border:1px solid #79673f;padding:12px;border-radius:9px;width:100%;min-height:45px}button{padding:12px 16px;background:var(--gold);color:#17120b;border:0;border-radius:9px;font-weight:700;min-height:45px;cursor:pointer}button.secondary{background:transparent;color:var(--gold);border:1px solid var(--gold)}button.danger{background:#532a26;color:#ffe9e7;border:1px solid #bf7c77}button:disabled{opacity:.5;cursor:wait}.actions{display:flex;gap:9px;flex-wrap:wrap;align-items:end}.actions>*{flex:1 1 auto}.muted{color:var(--muted);font-size:14px;line-height:1.5}.error{color:#ffb6b6}.ok{color:#c9e6b9}.status{padding:10px 12px;border-radius:8px;border:1px solid var(--border);margin:12px 0;white-space:pre-wrap}.hidden{display:none!important}.item{padding:12px 0;border-bottom:1px solid #393126;display:flex;gap:10px;justify-content:space-between;align-items:center;flex-wrap:wrap}.item:last-child{border-bottom:0}.item b{color:var(--gold)}.small{font-size:13px}.tabs{display:flex;gap:8px;flex-wrap:wrap}.tabs button{flex:1 1 130px}.tabselected{box-shadow:inset 0 0 0 2px #fff}.lang{width:auto;min-width:140px}.pill{color:var(--gold);border:1px solid var(--border);padding:6px 10px;border-radius:99px}.sr{position:absolute;left:-9999px}a{color:var(--gold)}
 .month-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin:16px 0}.month-grid button{padding:7px 2px;min-height:64px;font-size:13px;background:#262015;color:var(--gold);border:1px solid #79673f}.month-grid .selected{outline:2px solid white}.month-grid small{display:block;font-size:11px}.month-grid .holiday{border-color:#bd6f5b}
-.day-timeline{--minute:2px;--gutter:3.7rem;position:relative;margin:14px 0 24px;isolation:isolate;direction:ltr;border-block-end:1px solid #51452f}
+.day-timeline{--minute:1.5px;--gutter:3.2rem;position:relative;margin:10px 0 16px;isolation:isolate;direction:ltr;border-block-end:1px solid #51452f}
 .day-timeline-lane{position:absolute;inset:0 0 0 var(--gutter);border:1px solid #51452f;border-radius:8px;overflow:hidden}
 .day-timeline-tick{position:absolute;left:0;width:var(--gutter);padding-inline-end:.5rem;text-align:right;font-size:.75rem;font-variant-numeric:tabular-nums;color:#b7b1a6}
 .day-timeline-tick.hour{color:#f5eddd;font-weight:700}
@@ -19,9 +19,9 @@
 .day-timeline-add:hover,.day-timeline-add:focus-visible{background:#6acd832b}
 .day-timeline-booking{position:absolute;min-height:0;min-width:0;padding:0;overflow:hidden;display:flex;flex-direction:column;align-items:stretch;text-align:start;background:#472326;color:#ffe9e7;border:1px solid #d47b7b;border-inline-start:4px solid #f37d7d;border-radius:7px;font-size:.85rem;line-height:1.25}
 .day-timeline-booking:focus-visible,.day-timeline-add:focus-visible{outline:2px solid #fff;outline-offset:-3px;z-index:2}
-.day-timeline-booking-time{display:block;padding:2px 5px;background:#71353b;direction:ltr;text-align:left;white-space:nowrap;font-variant-numeric:tabular-nums}
+.day-timeline-booking-time{display:block;padding:1px 5px;background:#71353b;direction:ltr;text-align:left;white-space:nowrap;font-variant-numeric:tabular-nums}
 .day-timeline-booking-client,.day-timeline-booking-service{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-inline:5px;unicode-bidi:plaintext}
-.day-timeline-booking-client{padding-block-start:3px}
+.day-timeline-booking-client{padding-block-start:1px}
 .day-timeline-booking-service{font-weight:400;color:#edd8ce}
 .day-timeline[data-salon-id="2"] .day-timeline-booking {
   background: #42265f;
@@ -375,7 +375,7 @@ function createDayView(){
   let panel=$('vitaliaDayView');
   if(panel)return panel;
   panel=document.createElement('section');panel.id='vitaliaDayView';
-  panel.style.cssText='margin:18px 0;padding:14px;border:1px solid #d9b568;border-radius:14px;background:#151515';
+  panel.style.cssText='margin:14px 0;padding:10px;border:1px solid #d9b568;border-radius:14px;background:#151515';
   const header=document.createElement('div');header.style.cssText='display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap';
   const title=document.createElement('h2');title.id='vitaliaDayTitle';title.style.margin='0';
   const controls=document.createElement('div');controls.className='actions';
