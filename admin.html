@@ -85,6 +85,7 @@ details>summary{cursor:pointer;color:var(--gold);font-weight:700}
 <div><label for="manualName" id="manualNameLabel"></label><input id="manualName" maxlength="120" required></div>
 <div><label for="manualPhone" id="manualPhoneLabel"></label><input id="manualPhone" type="tel" dir="ltr" maxlength="25" required></div>
 </div>
+<label style="display:flex;align-items:center;gap:8px"><input id="manualAllowOverlap" type="checkbox" style="width:auto;min-height:0"> <span id="manualOverlapLabel"></span></label>
 <p id="manualStatus" role="status"></p><p id="manualLink"></p>
 <div class="actions"><button id="manualSubmit" type="submit"></button><button id="manualClose" type="button" class="secondary"></button></div>
 </form>
@@ -283,6 +284,7 @@ function openManualBooking(day, salonId, services, clock = '') {
   $('manualPhoneLabel').textContent = dayLabel('Телефон клієнта', 'טלפון הלקוח');
   $('manualSubmit').textContent = dayLabel('Зберегти запис', 'שמירת תור');
   $('manualClose').textContent = dayLabel('Закрити', 'סגירה');
+  $('manualOverlapLabel').textContent = dayLabel('Дозволити накладку для цього запису', 'לאפשר חפיפה בתור הזה');
   $('manualStatus').textContent = '';
   $('manualLink').replaceChildren();
   $('manualSubmit').disabled = false;
@@ -307,6 +309,7 @@ manualForm.addEventListener('submit', async event => {
   const details = {
     salon_id: salonId, service_id: Number($('manualService').value), starts_at: new Date(stamp).toISOString(),
     client_name: $('manualName').value.trim(), client_phone: $('manualPhone').value.trim(),
+    allow_overlap: $('manualAllowOverlap').checked,
   };
   const signature = JSON.stringify(details);
   if (manualPending?.signature !== signature) {
@@ -332,7 +335,7 @@ manualForm.addEventListener('submit', async event => {
     catch { status.textContent = dayLabel('Запис збережено. Оновіть календар.', 'התור נשמר. יש לרענן את היומן.'); }
   } catch (error) {
     const errors = {
-      BOOKING_OVERLAP: ['Цей час уже зайнятий в одному із салонів.', 'השעה תפוסה באחד הסניפים.'],
+      BOOKING_OVERLAP: ['Час зайнятий. Для ручного запису можна дозволити накладку.', 'השעה תפוסה. אפשר לאשר חפיפה לתור ידני.'],
       DURING_BREAK: ['Запис перетинається з перервою.', 'התור חופף להפסקה.'],
       INVALID_BOOKING_DATA: ['Перевірте ім’я, телефон і час.', 'בדקי את השם, הטלפון והשעה.'],
       INVALID_BOOKING_TIME: ['Оберіть дійсний майбутній час.', 'בחרי שעה עתידית תקינה.'],
@@ -492,7 +495,11 @@ function timelineLayout(slots,breaks,appointments,salonId,closed){
     group.to=Math.max(group.to,item.to);
     group.items.push({...item,lane});
   }
-  const cards=groups.flatMap(group=>group.items.map(item=>({...item,columns:group.laneEnds.length})));
+  const cards=groups.flatMap(group=>group.items.map(item=>({
+    ...item,
+    columns:group.laneEnds.length,
+    overlaps:appointments.some(other=>other.booking.id!==item.booking.id&&other.from<item.to&&other.to>item.from),
+  })));
   return {from,to,ticks,zones,cards};
 }
 
@@ -578,9 +585,10 @@ function renderTimeline(layout,day,salonId,services,today,currentMinute){
     const service=booking.service_name||'';
     const card=node('button','','day-timeline-booking');
     card.type='button';
-    card.title=[time,client,service].filter(Boolean).join(' · ');
+    const overlap=item.overlaps?dayLabel('Накладка','חפיפה'):'';
+    card.title=[time,client,service,overlap].filter(Boolean).join(' · ');
     card.setAttribute('aria-label',card.title);
-    card.append(node('span',time,'day-timeline-booking-time'),
+    card.append(node('span',overlap?time+' · '+overlap:time,'day-timeline-booking-time'),
       node('strong',client,'day-timeline-booking-client'),node('span',service,'day-timeline-booking-service'));
     position(card,item);
     card.style.left='calc('+(item.lane*100/item.columns)+'% + 2px)';
