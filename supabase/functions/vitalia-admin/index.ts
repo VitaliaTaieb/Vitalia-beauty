@@ -90,6 +90,7 @@ Deno.serve(async (req) => {
         salon_id: salon, service_id: serviceId, starts_at: stamp, ends_at: stamp,
         client_name: clientName, client_phone: clientPhone, client_token_hash: hash,
         status: 'confirmed', whatsapp_opt_in: false,
+        admin_overlap_allowed: input.allow_overlap === true,
       }).select('id').single();
       if (!error) return reply({id: data.id, client_token: token}, 201, origin);
       if (error.code === '23P01' || error.code === '23505') {
@@ -186,7 +187,7 @@ Deno.serve(async (req) => {
       if(!opened||closed)return reply({error:'SLOT_UNAVAILABLE'},409,origin);
       if(blocked)return reply({error:'DURING_BREAK'},409,origin);
       const {data:updated,error:updateError}=await db.from('appointments')
-        .update({salon_id:targetSalon,service_id:newServiceId,starts_at:start.toISOString(),
+        .update({salon_id:targetSalon,service_id:newServiceId,starts_at:start.toISOString(),admin_overlap_allowed:false,
           treatment_ends_at:treatmentEnd.toISOString(),ends_at:end.toISOString()})
         .eq('id',id).eq('status','confirmed').select('id').maybeSingle();
       if(updateError){
