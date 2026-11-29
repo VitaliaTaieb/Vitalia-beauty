@@ -33,6 +33,11 @@
 .day-timeline[data-salon-id="2"] .day-timeline-booking-service { color: #e9d9f8; }
 .day-timeline-dialog{width:min(92vw,530px);max-height:90vh;overflow:auto;background:#181818;color:#f5eddd;border:1px solid #79673f;border-radius:14px;padding:16px}
 .day-timeline-dialog::backdrop{background:#000a}
+.day-timeline-booking{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.day-timeline-now{position:absolute;inset-inline:0;z-index:3;display:flex;align-items:center;gap:4px;transform:translateY(-50%);pointer-events:none}
+.day-timeline-now::after{content:"";flex:1;border-top:2px solid #ff6154}
+.day-clock,.day-timeline-now time{background:#b52d24;color:#fff;border-radius:99px;padding:3px 6px;font-size:.8rem;font-variant-numeric:tabular-nums}
+#dayMoveForm{display:grid;gap:12px}
 .day-controls{display:grid;gap:8px;margin:12px 0}
 .day-controls h3,.day-controls p{margin:0}
 .day-controls .actions{justify-content:start}
@@ -293,8 +298,7 @@ manualForm.addEventListener('submit', async event => {
   if (manualSaving || !manualForm.reportValidity()) return;
   const {day, salonId} = manualSelection;
   const clock = $('manualTime').value;
-  const stamp = ['+02:00', '+03:00'].map(offset => day + 'T' + clock + ':00' + offset)
-    .find(candidate => localDay(candidate) === day && dayClock(candidate) === clock);
+  const stamp = bookingLocalTimestamp(day, clock);
   const status = $('manualStatus');
   if (!stamp || Date.parse(stamp) <= Date.now()) {
     status.textContent = dayLabel('Оберіть дійсний майбутній час.', 'בחרי שעה עתידית תקינה.');
@@ -349,6 +353,12 @@ manualForm.addEventListener('submit', async event => {
   }
 });
 
+function bookingLocalTimestamp(day,clock){
+  if(!day||!clock)return;
+  return ['+02:00','+03:00'].map(offset=>day+'T'+clock+':00'+offset)
+    .find(candidate=>Number.isFinite(Date.parse(candidate))&&localDay(candidate)===day&&dayClock(candidate)===clock);
+}
+
 function goToCalendarDay(day){
   selectedCalendarDay=day;
   const month=day.slice(0,7);
@@ -383,7 +393,9 @@ function createDayView(){
     if(delta===1)controls.append(today);
     controls.append(button);
   }
-  header.append(title,controls);panel.append(header);
+  const clock=node('time','','day-clock');
+  clock.id='vitaliaCurrentTime';
+  header.append(title,clock,controls);panel.append(header);
   const schedule=node('div','','');schedule.id='vitaliaDaySchedule';panel.append(schedule);
   $('adminCalendar').insertAdjacentElement('afterend',panel);
   return panel;
@@ -500,12 +512,22 @@ function showTimelineBooking(item){
   const close=node('button',dayLabel('Закрити','סגירה'),'secondary');
   close.type='button';
   close.onclick=()=>dialog.close();
-  dialog.replaceChildren(title,card,close);
+  const move=node('button',dayLabel('Перенести запис','העברת תור'),'secondary');
+  move.type='button';
+  move.onclick=()=>{dialog.close();showMoveBooking(booking);};
+  dialog.replaceChildren(title,card,move,close);
   dialog.showModal();
 }
 
 function renderTimeline(layout,day,salonId,services,today,currentMinute){
   const timeline=node('div','','day-timeline');
+  const marker=node('div','','day-timeline-now hidden');
+  marker.dataset.day=day;
+  marker.dataset.from=String(layout.from);
+  marker.dataset.to=String(layout.to);
+  marker.setAttribute('aria-hidden','true');
+  marker.append(node('time',''));
+  timeline.append(marker);
   timeline.dataset.salonId=String(salonId);
   const lane=node('div','','day-timeline-lane');
   const minute=value=>'calc('+value+' * var(--minute))';
@@ -563,7 +585,7 @@ function renderTimeline(layout,day,salonId,services,today,currentMinute){
     position(card,item);
     card.style.left='calc('+(item.lane*100/item.columns)+'% + 2px)';
     card.style.width='calc('+(100/item.columns)+'% - 4px)';
-    card.onclick=()=>showTimelineBooking(item);
+    bindTimelineBooking(card,item);
     lane.append(card);
   }
   return timeline;
@@ -729,75 +751,129 @@ drawCalendar=function(){
   }
   const details=$('dayTimelineDetails');
   if(details?.open)details.close();
-  originalDrawCalendar();createDayView();renderDaySchedule();
+  originalDrawCalendar();createDayView();renderDaySchedule();updateCalendarClock();
   $('adminCalendar').querySelectorAll('button').forEach(button=>button.addEventListener('click',()=>{$('vitaliaDayView').scrollIntoView({behavior:'smooth',block:'start'});}));
 }
- const oldDayRow = dayRow;
 
-dayRow = function(from, to, kind, title, detail, booking) {
-  const row = oldDayRow(from, to, kind, title, detail, booking);
-
-  if (booking && booking.status === 'confirmed') {
-    const move = node(
-      'button',
-      lang === 'he' ? 'העברת תור' : 'Перенести запис',
-      'secondary'
-    );
-
-    move.type = 'button';
-
-    move.onclick = async () => {
-      const date = prompt(
-        lang === 'he' ? 'תאריך חדש YYYY-MM-DD' : 'Нова дата YYYY-MM-DD',
-        localDay(booking.starts_at)
-      );
-      if (date === null) return;
-
-      const oldTime = new Date(booking.starts_at)
-        .toLocaleTimeString('en-GB', {
-          timeZone: 'Asia/Jerusalem',
-          hour: '2-digit',
-          minute: '2-digit'
-        });
-
-      const time = prompt(
-        lang === 'he' ? 'שעה חדשה HH:MM' : 'Новий час HH:MM',
-        oldTime
-      );
-      if (time === null) return;
-
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) ||
-          !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) {
-        alert('Неправильна дата або час');
-        return;
-      }
-
-      const midday = new Date(date + 'T12:00:00Z');
-      const zone = new Intl.DateTimeFormat('en-US', {
-        timeZone: 'Asia/Jerusalem',
-        timeZoneName: 'shortOffset'
-      }).formatToParts(midday)
-        .find(p => p.type === 'timeZoneName').value;
-
-      const offset = zone.includes('+3') ? '+03:00' : '+02:00';
-
-      await action(async () => {
-        await admin('reschedule_booking', {
-          salon_id: Number(booking.salon_id),
-          id: Number(booking.id),
-          new_salon_id: Number(booking.salon_id),
-          service_id: Number(booking.service_id),
-          starts_at: date + 'T' + time + ':00' + offset
-        });
-        await load();
-      });
-    };
-
-    row.append(move);
+function updateCalendarClock(){
+  const now=new Date();
+  const date=localDay(now);
+  const label=dayClock(now);
+  const minute=dayMins(label);
+  const clock=$('vitaliaCurrentTime');
+  if(clock){
+    clock.textContent=label;
+    clock.title=dayLabel('Поточний час в Ізраїлі','השעה הנוכחית בישראל');
+    clock.dateTime=label;
   }
+  for(const marker of document.querySelectorAll('.day-timeline-now')){
+    const from=Number(marker.dataset.from);
+    const visible=marker.dataset.day===date&&minute>=from&&minute<Number(marker.dataset.to);
+    marker.classList.toggle('hidden',!visible);
+    if(visible){
+      marker.style.top='calc('+(minute-from)+' * var(--minute))';
+      marker.firstElementChild.textContent=label;
+    }
+  }
+}
+setInterval(updateCalendarClock,1000);
+document.addEventListener('visibilitychange',updateCalendarClock);
+window.addEventListener('pageshow',updateCalendarClock);
 
-  return row;
-};
+function bindTimelineBooking(card,item){
+  let press;
+  let suppressClick=false;
+  card.onpointerdown=e=>{
+    if(!e.isPrimary||e.button!==0)return;
+    suppressClick=false;
+    press={id:e.pointerId,x:e.clientX,y:e.clientY,start:performance.now()};
+  };
+  card.onpointermove=e=>{
+    if(press?.id===e.pointerId&&Math.hypot(e.clientX-press.x,e.clientY-press.y)>10)press=null;
+  };
+  card.onpointercancel=card.onpointerleave=()=>{press=null;};
+  card.onpointerup=e=>{
+    const held=press?.id===e.pointerId&&performance.now()-press.start>=500;
+    press=null;
+    if(!held)return;
+    suppressClick=true;
+    showMoveBooking(item.booking);
+  };
+  card.oncontextmenu=e=>e.preventDefault();
+  card.onclick=e=>{
+    if(suppressClick&&e.detail){suppressClick=false;return;}
+    showTimelineBooking(item);
+  };
+}
+
+function showMoveBooking(booking){
+  let dialog=$('dayMoveDialog');
+  if(!dialog){
+    dialog=node('dialog','','day-timeline-dialog');
+    dialog.id='dayMoveDialog';
+    dialog.setAttribute('aria-labelledby','dayMoveTitle');
+    document.body.append(dialog);
+  }
+  if(dialog.open)return;
+  const title=node('h2',dayLabel('Перенести запис','העברת תור'));
+  title.id='dayMoveTitle';
+  const form=node('form','');
+  form.id='dayMoveForm';
+  const date=node('input','');
+  date.type='date';
+  date.required=true;
+  date.value=localDay(booking.starts_at);
+  const time=node('input','');
+  time.type='time';
+  time.required=true;
+  time.value=dayClock(booking.starts_at);
+  const dateLabel=node('label',dayLabel('Нова дата','תאריך חדש'));
+  dateLabel.append(date);
+  const timeLabel=node('label',dayLabel('Новий час','שעה חדשה'));
+  timeLabel.append(time);
+  const status=node('div','','error');
+  status.setAttribute('role','alert');
+  const buttons=node('div','','actions');
+  const save=node('button',dayLabel('Зберегти перенесення','שמירת השינוי'));
+  save.type='submit';
+  const cancel=node('button',dayLabel('Скасувати','ביטול'),'secondary');
+  cancel.type='button';
+  cancel.onclick=()=>dialog.close();
+  buttons.append(save,cancel);
+  form.append(dateLabel,timeLabel,status,buttons);
+  dialog.replaceChildren(title,form);
+  form.onsubmit=async e=>{
+    e.preventDefault();
+    if(save.disabled)return;
+    const stamp=bookingLocalTimestamp(date.value,time.value);
+    if(!stamp||Date.parse(stamp)<=Date.now()){
+      status.textContent=dayLabel('Оберіть дійсний майбутній час.','בחרי שעה עתידית תקינה.');
+      return;
+    }
+    save.disabled=cancel.disabled=true;
+    status.textContent='';
+    try{
+      await admin('reschedule_booking',{
+        salon_id:Number(booking.salon_id),
+        id:Number(booking.id),
+        new_salon_id:Number(booking.salon_id),
+        service_id:Number(booking.service_id),
+        starts_at:new Date(stamp).toISOString()
+      });
+    }catch(error){
+      status.textContent=error.message==='BOOKING_OVERLAP'
+        ?dayLabel('Цей час уже зайнятий в одному із салонів.','השעה תפוסה באחד הסניפים.')
+        :dayLabel('Не вдалося перенести запис.','לא ניתן להעביר את התור.')+' '+(error.message||'');
+      save.disabled=cancel.disabled=false;
+      return;
+    }
+    dialog.close();
+    try{await load();msg(t('created'));}
+    catch{msg(dayLabel('Запис перенесено. Оновіть календар.','התור הועבר. רענני את היומן.'),true);}
+  };
+  dialog.oncancel=e=>{if(save.disabled)e.preventDefault();};
+  dialog.showModal();
+}
 translate();
 </script>
 </body>
