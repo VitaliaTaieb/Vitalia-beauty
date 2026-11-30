@@ -284,7 +284,7 @@ function openManualBooking(day, salonId, services, clock = '') {
   $('manualPhoneLabel').textContent = dayLabel('Телефон клієнта', 'טלפון הלקוח');
   $('manualSubmit').textContent = dayLabel('Зберегти запис', 'שמירת תור');
   $('manualClose').textContent = dayLabel('Закрити', 'סגירה');
-  $('manualOverlapLabel').textContent = dayLabel('Дозволити накладку для цього запису', 'לאפשר חפיפה בתור הזה');
+  $('manualOverlapLabel').textContent = dayLabel('Дозволити накладку або запис поза робочими годинами', 'לאפשר חפיפה או תור מחוץ לשעות העבודה');
   $('manualStatus').textContent = '';
   $('manualLink').replaceChildren();
   $('manualSubmit').disabled = false;
