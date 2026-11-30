@@ -626,16 +626,18 @@ function showDayManagement(day,id,data,state,mode){
     fields.append(label);
   }
   const buttons=node('div','','actions');
-  const submit=node('button',breaks?t('saveBreak'):state.closed?t('open'):dayLabel('Додати робочі години','הוספת שעות עבודה'));
+  const submit=node('button',breaks?t('saveBreak'):dayLabel('Зберегти години','שמירת השעות'));
   submit.type='submit';
   const cancel=node('button',dayLabel('Закрити','סגירה'),'secondary');
   cancel.type='button';
   cancel.onclick=()=>dialog.close();
   buttons.append(submit,cancel);
   form.append(fields,buttons);
+  const hasHours=(slots,start,end)=>slots.some(slot=>time(slot.start_time)===start&&time(slot.end_time)===end);
   let hoursSaved=false;
+  let needsOpening=state.closed;
   let updating=false;
-  async function save(change){
+  async function save(change,verify){
     if(updating)return;
     updating=true;
     dialog.oncancel=event=>event.preventDefault();
@@ -644,36 +646,56 @@ function showDayManagement(day,id,data,state,mode){
     status.textContent=t('busy');
     try{
       await change();
+      if(verify){
+        await loadCalendar();
+        if(!verify())throw Error(dayLabel('Календар ще не підтвердив години. Натисни «Зберегти години» ще раз.','היומן עדיין לא אישר את השעות. לחצי שוב על שמירת השעות.'));
+        dialog.close();
+        msg(dayLabel('Робочі години збережено','שעות העבודה נשמרו'));
+        return;
+      }
       dialog.close();
       try{await loadCalendar();msg(t('created'));}
       catch{msg(dayLabel('Зміни збережено. Онови календар.','השינויים נשמרו. רענני את היומן.'),true);}
     }catch(error){
-      status.textContent=hoursSaved
+      status.textContent=hoursSaved&&needsOpening
         ?dayLabel('Години збережено. Натисни ще раз, щоб відкрити день.','השעות נשמרו. לחצי שוב כדי לפתוח את היום.')
         :error.message||t('unavailable');
     }finally{
       updating=false;
       dialog.oncancel=null;
       controls.forEach(control=>control.disabled=false);
-      if(hoursSaved){from.disabled=to.disabled=true;submit.textContent=t('open');}
+      if(hoursSaved)from.disabled=to.disabled=true;
     }
   }
   form.onsubmit=event=>{
     event.preventDefault();
-    if(!hoursSaved&&from.value>=to.value){
+    const start=from.value,end=to.value;
+    if(!start||!end||start>=end){
       status.textContent=dayLabel('Час завершення має бути пізніше початку.','שעת הסיום צריכה להיות אחרי שעת ההתחלה.');
       return;
     }
     save(async()=>{
       if(breaks){
-        await admin('add_break',{salon_id:id,date:day,start:from.value,end:to.value});
+        await admin('add_break',{salon_id:id,date:day,start,end});
       }else{
         if(!hoursSaved){
-          await admin('add_slot',{salon_id:id,date:day,start:from.value,end:to.value});
+          if(!hasHours(state.slots,start,end)){
+            try{await admin('add_slot',{salon_id:id,date:day,start,end});}
+            catch(error){
+              await loadCalendar();
+              if(!hasHours(calendarDayState(day,id).slots,start,end))throw error;
+            }
+          }
           hoursSaved=true;
         }
-        if(state.closed)await admin('close_date',{salon_id:id,date:day,closed:false});
+        if(needsOpening){
+          await admin('close_date',{salon_id:id,date:day,closed:false});
+          needsOpening=false;
+        }
       }
+    },breaks?null:()=>{
+      const refreshed=calendarDayState(day,id);
+      return !refreshed.closed&&hasHours(refreshed.slots,start,end);
     });
   };
   const entries=(breaks?data.breaks||[]:data.slots||[]).filter(item=>item.work_date===day);
