@@ -18,7 +18,7 @@
 <main>
 <section class="card"><h2>Vitalia Beauty — כפר יונה</h2><p id="address1">נחל דלתון 34</p><button type="button" onclick="openBooking(1)">לקביעת תור</button></section>
 <section class="card"><h2>Vitalia Taieb — נתניה</h2><p id="address2">אמנון ותמר 6</p><button type="button" onclick="openBooking(2)">לקביעת תור</button></section>
-<section class="card"><h2>התורים שלי</h2><p>לצפייה בתור השתמשי בקישור האישי שקיבלת באישור ההזמנה, או בקוד האישי ששמרת.</p><form id="lookupForm"><label for="lookupToken">קוד אישי</label><input id="lookupToken" dir="ltr" required pattern="[a-f0-9]{64}" style="width:100%;padding:12px"><button type="submit">הצגת התור</button></form><div id="myBookings" role="status"></div></section><p><a href="admin.html" style="color:var(--gold)">כניסת מנהלת</a></p></main>
+<section class="card"><h2>התורים שלי</h2><p>תורים שקבעת באתר מופיעים כאן אוטומטית באותו דפדפן.</p><div id="myBookings" role="status"></div><details><summary>איתור תור ממכשיר אחר</summary><form id="lookupForm"><label for="lookupToken">קוד אישי</label><input id="lookupToken" dir="ltr" required pattern="[a-f0-9]{64}" style="width:100%;padding:12px"><button type="submit">הצגת התור</button></form></details></section><p><a href="admin.html" style="color:var(--gold)">כניסת מנהלת</a></p></main>
 <dialog id="booking" aria-labelledby="bookingHeading" dir="rtl">
 <div class="booking-brand" aria-hidden="true">VT</div>
 <h2 id="bookingHeading">קביעת תור</h2><p id="salonName"></p>
@@ -177,7 +177,7 @@ document.getElementById('bookingForm').onsubmit=async event=>{
   const response=await fetch(BOOKING_URL,{method:'POST',headers:{'Content-Type':'application/json',apikey:SUPABASE_KEY},body:JSON.stringify({salon_id:selectedSalonId,service_id:Number(serviceSelect.value),client_name:document.getElementById('clientName').value,client_phone:document.getElementById('clientPhone').value,starts_at:startsAt,turnstile_token:turnstileToken,whatsapp_opt_in:document.getElementById('whatsappConsent').checked})});
   const result=await response.json().catch(()=>({}));
   if(!response.ok){setStatus(errorTexts[result.error]||'לא ניתן לאשר את התור. נסי שוב.');return}
-  completed=true;saveBooking(result);setStatus('התור נקבע בהצלחה! מספר הזמנה: '+result.booking.id+' · הקישור האישי נשמר באזור התורים שלי.');submitButton.textContent='התור אושר';
+  completed=true;saveBooking(result);setStatus('התור נקבע בהצלחה! מספר הזמנה: '+result.booking.id+' · התור מופיע באזור התורים שלי.');submitButton.textContent='התור אושר';
   document.getElementById('bookingForm').querySelectorAll('input,select').forEach(x=>x.disabled=true);
  }catch{setStatus('שגיאת תקשורת. בדקי את החיבור ונסי שוב.')}
  finally{sending=false;turnstileToken='';if(window.turnstile&&widgetId!==null)window.turnstile.reset(widgetId);refreshButton()}
@@ -191,10 +191,52 @@ dialog.addEventListener('close',()=>{selectedSalonId=null;turnstileToken='';if(w
 
 async function publicAction(payload){const r=await fetch(BOOKING_URL,{method:'POST',headers:{'Content-Type':'application/json',apikey:SUPABASE_KEY},body:JSON.stringify(payload)});const d=await r.json();if(!r.ok)throw Error(d.error||'SERVER_ERROR');return d;}
 function savedTokens(){try{return JSON.parse(localStorage.getItem('vitalia_my_bookings')||'[]').filter(x=>/^[a-f0-9]{64}$/.test(x)).slice(-30);}catch{return [];}}
-function saveBooking(result){if(!result.client_token)return;const tokens=[...new Set([...savedTokens(),result.client_token])];try{localStorage.setItem('vitalia_my_bookings',JSON.stringify(tokens.slice(-30)));}catch{}showBooking(result.client_token);}
-async function showBooking(token){const root=document.getElementById('myBookings');root.replaceChildren();try{const d=await publicAction({action:'my_booking',token}),card=document.createElement('p');card.textContent=d.salon.name+' · '+d.salon.address+' · '+d.service.name+' · '+new Date(d.booking.starts_at).toLocaleString('he-IL',{timeZone:'Asia/Jerusalem'})+' · '+(d.booking.status==='cancelled'?'בוטל':'מאושר');const a=document.createElement('a');a.href=location.origin+location.pathname+'#booking='+token;a.textContent='קישור אישי לתור — שמרי אותו';a.style.color='var(--gold)';const code=document.createElement('p');code.textContent='קוד אישי: '+token;code.style.overflowWrap='anywhere';root.append(card,a,code);}catch{root.textContent='לא ניתן למצוא את התור. בדקי את הקוד האישי ונסי שוב.';}}
-document.getElementById('lookupForm').onsubmit=e=>{e.preventDefault();showBooking(document.getElementById('lookupToken').value.trim());};
-const linked=/^#booking=([a-f0-9]{64})$/.exec(location.hash);if(linked)showBooking(linked[1]);else{const tokens=savedTokens();if(tokens.length){const select=document.createElement('select');for(const [i,token]of tokens.entries())select.add(new Option('הזמנה '+(i+1),token));select.onchange=()=>showBooking(select.value);document.getElementById('lookupForm').before(select);showBooking(tokens.at(-1));select.value=tokens.at(-1);}}
+const sessionBookingTokens = new Set();
+let bookingListVersion = 0;
+function saveBooking(result) {
+  rememberBooking(result.client_token);
+}
+function rememberBooking(token) {
+  if (!/^[a-f0-9]{64}$/.test(token)) return;
+  const tokens = [...new Set([...savedTokens(), ...sessionBookingTokens].filter(value => value !== token)), token].slice(-30);
+  sessionBookingTokens.clear();
+  tokens.forEach(value => sessionBookingTokens.add(value));
+  try { localStorage.setItem('vitalia_my_bookings', JSON.stringify(tokens)); } catch {}
+  renderMyBookings();
+}
+async function renderMyBookings() {
+  const root = document.getElementById('myBookings');
+  const version = ++bookingListVersion;
+  const tokens = [...new Set([...savedTokens(), ...sessionBookingTokens])].slice(-30).reverse();
+  if (!tokens.length) {
+    root.textContent = 'אין תורים שמורים בדפדפן הזה.';
+    return;
+  }
+  root.textContent = 'טוען את התורים שלך…';
+  const results = await Promise.allSettled(tokens.map(token => publicAction({ action: 'my_booking', token })));
+  if (version !== bookingListVersion) return;
+  root.replaceChildren();
+  for (const result of results) {
+    if (result.status !== 'fulfilled') continue;
+    const { salon, service, booking } = result.value;
+    const card = document.createElement('p');
+    const date = new Date(booking.starts_at).toLocaleString('he-IL', { timeZone: 'Asia/Jerusalem' });
+    card.textContent = [salon.name, salon.address, service.name, date, booking.status === 'cancelled' ? 'בוטל' : 'מאושר'].join(' · ');
+    root.append(card);
+  }
+  if (results.some(result => result.status === 'rejected')) {
+    const message = document.createElement('p');
+    message.textContent = 'חלק מהתורים לא נטענו. אפשר לרענן את הדף ולנסות שוב.';
+    root.append(message);
+  }
+}
+document.getElementById('lookupForm').onsubmit = event => {
+  event.preventDefault();
+  rememberBooking(document.getElementById('lookupToken').value.trim());
+};
+const linked = /^#booking=([a-f0-9]{64})$/.exec(location.hash);
+if (linked) rememberBooking(linked[1]);
+else renderMyBookings();
 readPublic('salons',{select:'id,address'}).then(rows=>{for(const r of rows){const el=document.getElementById('address'+r.id);if(el)el.textContent=r.address;}}).catch(()=>{});
 
 </script>
