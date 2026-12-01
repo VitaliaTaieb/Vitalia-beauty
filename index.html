@@ -10,6 +10,8 @@
 .booking-brand{display:grid;place-items:center;width:56px;aspect-ratio:1;margin:0 auto 8px;border:1px solid var(--gold);border-radius:50%;color:#774800;font:600 24px/1 Georgia,serif;direction:ltr}
 #booking #bookingHeading{font-size:17px;line-height:1.35;margin:0 0 5px}
 #booking #salonName{margin:0 0 14px;text-align:center;font-size:13px}
+#serviceMatches:not([hidden]){display:grid;gap:6px;max-height:190px;overflow:auto}
+#serviceMatches button{text-align:right;background:#f3e9ff;color:#552096;border-color:#ac78ea}
 </style>
 <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
 </head>
@@ -25,6 +27,7 @@
 <form id="bookingForm">
 <label for="clientName">שם מלא</label><input type="text" id="clientName" autocomplete="name" required maxlength="100">
 <label for="clientPhone">טלפון</label><input type="tel" id="clientPhone" autocomplete="tel" required maxlength="30" inputmode="tel">
+<label for="serviceSearch">חיפוש טיפול</label><input id="serviceSearch" type="search" autocomplete="off" placeholder="הקלידי לפחות שתי אותיות" aria-controls="serviceMatches" disabled><div id="serviceMatches" hidden></div>
 <label for="service">בחרי טיפול</label><select id="service" required><option value="">טוען טיפולים…</option></select>
 <label for="bookingDate">תאריך</label><input id="bookingDate" type="text" placeholder="בחרי תאריך" readonly required>
 <div class="calendar" id="hebrewCalendar" hidden>
@@ -46,6 +49,33 @@ const BOOKING_URL=SUPABASE_URL+'/functions/v1/vitalia-create-booking';
 const salons={1:'Vitalia Beauty — כפר יונה',2:'Vitalia Taieb — נתניה'};
 const dialog=document.getElementById('booking');
 const serviceSelect=document.getElementById('service');
+const serviceSearch=document.getElementById('serviceSearch');
+const serviceMatches=document.getElementById('serviceMatches');
+
+function normalizedServiceText(text) {
+ return text.normalize('NFKD').replace(/\p{M}/gu,'').toLocaleLowerCase('he').trim();
+}
+serviceSearch.addEventListener('input',()=>{
+ const query=normalizedServiceText(serviceSearch.value);
+ serviceMatches.replaceChildren();
+ serviceMatches.hidden=Array.from(query).length<2;
+ if(serviceMatches.hidden)return;
+ for(const service of services){
+  const name=normalizedServiceText(service.name);
+  if(!name.startsWith(query)&&!name.split(/[^\p{L}\p{N}]+/u).some(word=>word.startsWith(query)))continue;
+  const button=document.createElement('button');
+  button.type='button';
+  button.textContent=`${service.name} — ₪${service.price}`;
+  button.addEventListener('click',()=>{
+   serviceSelect.value=String(service.id);
+   serviceSearch.value=service.name;
+   serviceMatches.hidden=true;
+   serviceSelect.dispatchEvent(new Event('change'));
+  });
+  serviceMatches.append(button);
+ }
+ if(!serviceMatches.children.length)serviceMatches.textContent='לא נמצאו טיפולים תואמים.';
+});
 const dateInput=document.getElementById('bookingDate');
 const timeSelect=document.getElementById('bookingTime');
 const calendar=document.getElementById('hebrewCalendar');
@@ -82,7 +112,7 @@ window.openBooking=async function(salonId){
    if (typeof contact?.phone === 'string' && contact.phone.length <= 30) document.getElementById('clientPhone').value = contact.phone;
  } catch {}
  document.getElementById('salonName').textContent=salons[salonId];
- serviceSelect.innerHTML='<option value="">טוען טיפולים…</option>';serviceSelect.disabled=true;dateInput.disabled=true;
+ serviceSelect.innerHTML='<option value="">טוען טיפולים…</option>';serviceSelect.disabled=true;serviceSearch.disabled=true;serviceMatches.hidden=true;serviceMatches.replaceChildren();dateInput.disabled=true;
  timeSelect.innerHTML='<option value="">בחרי תאריך וטיפול תחילה</option>';timeSelect.disabled=true;
  calendar.hidden=true;setStatus('טוען פרטים…');dialog.showModal();refreshButton();renderTurnstile();
  const [year,month]=todayIsrael().split('-').map(Number);monthCursor=new Date(year,month-1,1);
@@ -98,7 +128,7 @@ window.openBooking=async function(salonId){
   breaks=allBreaks.filter(s=>Number(s.salon_id)===salonId);
   serviceSelect.replaceChildren(new Option('בחרי טיפול',''));
   for(const s of services)serviceSelect.add(new Option(`${s.name} — ₪${s.price}`,String(s.id)));
-  serviceSelect.disabled=false;setStatus(services.length?'בחרי טיפול ותאריך.':'אין טיפולים זמינים כרגע.');renderCalendar();refreshButton();
+  serviceSelect.disabled=false;serviceSearch.disabled=!services.length;setStatus(services.length?'בחרי טיפול ותאריך.':'אין טיפולים זמינים כרגע.');renderCalendar();refreshButton();
  }catch{serviceSelect.replaceChildren(new Option('לא ניתן לטעון טיפולים',''));setStatus('לא ניתן לטעון את הנתונים. נסי שוב מאוחר יותר.')}
 };
 function renderCalendar(){
@@ -193,7 +223,7 @@ document.getElementById('bookingForm').onsubmit=async event=>{
 document.getElementById('prevMonth').onclick=()=>{monthCursor.setDate(1);monthCursor.setMonth(monthCursor.getMonth()-1);loadCalendarAvailability()};
 document.getElementById('nextMonth').onclick=()=>{monthCursor.setDate(1);monthCursor.setMonth(monthCursor.getMonth()+1);loadCalendarAvailability()};
 dateInput.onclick=()=>{calendar.hidden=!calendar.hidden;if(!calendar.hidden)renderCalendar()};
-serviceSelect.onchange=loadCalendarAvailability;timeSelect.onchange=refreshButton;
+serviceSelect.onchange=()=>{serviceSearch.value=services.find(service=>String(service.id)===serviceSelect.value)?.name||'';serviceMatches.hidden=true;loadCalendarAvailability();};timeSelect.onchange=refreshButton;
 document.getElementById('closeBooking').onclick=()=>dialog.close();
 dialog.addEventListener('close',()=>{selectedSalonId=null;turnstileToken='';if(window.turnstile&&widgetId!==null)window.turnstile.reset(widgetId);submitButton.textContent='אישור תור';document.getElementById('bookingForm').querySelectorAll('input,select').forEach(x=>x.disabled=false)});
 
