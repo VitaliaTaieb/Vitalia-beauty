@@ -284,7 +284,7 @@ function openManualBooking(day, salonId, services, clock = '') {
   $('manualPhoneLabel').textContent = dayLabel('Телефон клієнта', 'טלפון הלקוח');
   $('manualSubmit').textContent = dayLabel('Зберегти запис', 'שמירת תור');
   $('manualClose').textContent = dayLabel('Закрити', 'סגירה');
-  $('manualOverlapLabel').textContent = dayLabel('Дозволити накладку або запис поза робочими годинами', 'לאפשר חפיפה או תור מחוץ לשעות העבודה');
+  $('manualOverlapLabel').textContent = dayLabel('Дозволити накладку, запис під час перерви або поза робочими годинами', 'לאפשר חפיפה, תור בזמן הפסקה או מחוץ לשעות העבודה');
   $('manualStatus').textContent = '';
   $('manualLink').replaceChildren();
   $('manualSubmit').disabled = false;
@@ -870,7 +870,16 @@ function showMoveBooking(booking){
   cancel.type='button';
   cancel.onclick=()=>dialog.close();
   buttons.append(save,cancel);
-  form.append(dateLabel,timeLabel,status,buttons);
+  const overlapLabel=node('label','');
+  overlapLabel.style.cssText='display:flex;align-items:center;gap:8px';
+  const allowOverlap=node('input','');
+  allowOverlap.type='checkbox';
+  allowOverlap.style.cssText='width:auto;min-height:0';
+  overlapLabel.append(allowOverlap,dayLabel(
+    'Дозволити накладку, запис під час перерви або поза робочими годинами',
+    'לאפשר חפיפה, תור בזמן הפסקה או מחוץ לשעות העבודה'
+  ));
+  form.append(dateLabel,timeLabel,overlapLabel,status,buttons);
   dialog.replaceChildren(title,form);
   form.onsubmit=async e=>{
     e.preventDefault();
@@ -888,12 +897,17 @@ function showMoveBooking(booking){
         id:Number(booking.id),
         new_salon_id:Number(booking.salon_id),
         service_id:Number(booking.service_id),
-        starts_at:new Date(stamp).toISOString()
+        starts_at:new Date(stamp).toISOString(),
+        allow_overlap:allowOverlap.checked
       });
     }catch(error){
-      status.textContent=error.message==='BOOKING_OVERLAP'
-        ?dayLabel('Цей час уже зайнятий в одному із салонів.','השעה תפוסה באחד הסניפים.')
-        :dayLabel('Не вдалося перенести запис.','לא ניתן להעביר את התור.')+' '+(error.message||'');
+      const errors={
+        BOOKING_OVERLAP:dayLabel('Час зайнятий. Щоб перенести запис, дозвольте накладку.','השעה תפוסה. כדי להעביר את התור, אשרי חפיפה.'),
+        DURING_BREAK:dayLabel('Запис перетинається з перервою. Щоб перенести його, дозвольте накладку.','התור חופף להפסקה. כדי להעביר אותו, אשרי חפיפה.'),
+        SALON_CLOSED:dayLabel('Салон зачинено на цю дату.','הסניף סגור בתאריך זה.'),
+      };
+      status.textContent=errors[error.message]||
+        dayLabel('Не вдалося перенести запис.','לא ניתן להעביר את התור.')+' '+(error.message||'');
       save.disabled=cancel.disabled=false;
       return;
     }
