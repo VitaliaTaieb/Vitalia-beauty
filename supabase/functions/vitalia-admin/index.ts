@@ -138,10 +138,11 @@ Deno.serve(async (req) => {
     }
     if(input.action==='reschedule_booking'){
       const id=input.id, targetSalon=input.new_salon_id, newServiceId=input.service_id;
+      const allowOverlap=input.allow_overlap===true;
       const stamp=input.starts_at;
       if(!Number.isSafeInteger(id)||id<1||![1,2].includes(targetSalon)||
          !Number.isSafeInteger(newServiceId)||newServiceId<1||
-         typeof stamp!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?(?:\+02:00|\+03:00)$/.test(stamp))
+         typeof stamp!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?:(?::\d{2})?(?:\+02:00|\+03:00)|:\d{2}\.000Z)$/.test(stamp))
         return reply({error:'INVALID_RESCHEDULE'},400,origin);
       const start=new Date(stamp);
       if(!Number.isFinite(start.getTime())||start.getTime()<Date.now())
@@ -184,14 +185,17 @@ Deno.serve(async (req) => {
       const blocked=(breaks.data||[]).some(x=>cut(x.start_time)<z.time&&cut(x.end_time)>a.time);
       const o=(overrides.data||[])[0];
       const closed=o?.is_closed===true||((holiday.data||[]).length>0&&o?.is_closed!==false);
-      if(!opened||closed)return reply({error:'SLOT_UNAVAILABLE'},409,origin);
-      if(blocked)return reply({error:'DURING_BREAK'},409,origin);
+      if(closed||(!allowOverlap&&!opened))return reply({error:'SLOT_UNAVAILABLE'},409,origin);
+      if(blocked&&!allowOverlap)return reply({error:'DURING_BREAK'},409,origin);
       const {data:updated,error:updateError}=await db.from('appointments')
-        .update({salon_id:targetSalon,service_id:newServiceId,starts_at:start.toISOString(),admin_overlap_allowed:false,
+        .update({salon_id:targetSalon,service_id:newServiceId,starts_at:start.toISOString(),admin_overlap_allowed:allowOverlap,
           treatment_ends_at:treatmentEnd.toISOString(),ends_at:end.toISOString()})
         .eq('id',id).eq('status','confirmed').select('id').maybeSingle();
       if(updateError){
         if(updateError.code==='23P01')return reply({error:'BOOKING_OVERLAP'},409,origin);
+        if(['INVALID_BOOKING_TIME','SALON_CLOSED','SLOT_UNAVAILABLE','OUTSIDE_OVERRIDE','DURING_BREAK'].includes(updateError.message)){
+          return reply({error:updateError.message},409,origin);
+        }
         throw updateError;
       }
       if(!updated)return reply({error:'BOOKING_NOT_FOUND'},404,origin);
