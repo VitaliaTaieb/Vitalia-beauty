@@ -76,6 +76,11 @@ window.openBooking=async function(salonId){
  if(!salons[salonId])return;
  selectedSalonId=salonId;services=[];slots=[];activeDay='';turnstileToken='';sending=false;completed=false;availableDays.clear();availabilityVersion++;
  document.getElementById('bookingForm').reset();delete dateInput.dataset.iso;
+ try {
+   const contact = JSON.parse(localStorage.getItem('vitalia_booking_contact') || 'null');
+   if (typeof contact?.name === 'string' && contact.name.length <= 100) document.getElementById('clientName').value = contact.name;
+   if (typeof contact?.phone === 'string' && contact.phone.length <= 30) document.getElementById('clientPhone').value = contact.phone;
+ } catch {}
  document.getElementById('salonName').textContent=salons[salonId];
  serviceSelect.innerHTML='<option value="">טוען טיפולים…</option>';serviceSelect.disabled=true;dateInput.disabled=true;
  timeSelect.innerHTML='<option value="">בחרי תאריך וטיפול תחילה</option>';timeSelect.disabled=true;
@@ -172,11 +177,14 @@ document.getElementById('bookingForm').onsubmit=async event=>{
  event.preventDefault();if(sending||!turnstileToken)return;
  const startsAt=getIsraelTimestamp(dateInput.dataset.iso,timeSelect.value);
  if(!startsAt){setStatus('השעה שבחרת אינה תקינה.');return}
+ const name = document.getElementById('clientName').value.trim();
+ const phone = document.getElementById('clientPhone').value.trim();
  sending=true;refreshButton();setStatus('מאשרים את התור…');
  try{
-  const response=await fetch(BOOKING_URL,{method:'POST',headers:{'Content-Type':'application/json',apikey:SUPABASE_KEY},body:JSON.stringify({salon_id:selectedSalonId,service_id:Number(serviceSelect.value),client_name:document.getElementById('clientName').value,client_phone:document.getElementById('clientPhone').value,starts_at:startsAt,turnstile_token:turnstileToken,whatsapp_opt_in:document.getElementById('whatsappConsent').checked})});
+  const response=await fetch(BOOKING_URL,{method:'POST',headers:{'Content-Type':'application/json',apikey:SUPABASE_KEY},body:JSON.stringify({salon_id:selectedSalonId,service_id:Number(serviceSelect.value),client_name:name,client_phone:phone,starts_at:startsAt,turnstile_token:turnstileToken,whatsapp_opt_in:document.getElementById('whatsappConsent').checked})});
   const result=await response.json().catch(()=>({}));
   if(!response.ok){setStatus(errorTexts[result.error]||'לא ניתן לאשר את התור. נסי שוב.');return}
+  try { localStorage.setItem('vitalia_booking_contact', JSON.stringify({ name, phone })); } catch {}
   completed=true;saveBooking(result);setStatus('התור נקבע בהצלחה! מספר הזמנה: '+result.booking.id+' · התור מופיע באזור התורים שלי.');submitButton.textContent='התור אושר';
   document.getElementById('bookingForm').querySelectorAll('input,select').forEach(x=>x.disabled=true);
  }catch{setStatus('שגיאת תקשורת. בדקי את החיבור ונסי שוב.')}
