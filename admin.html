@@ -22,6 +22,11 @@
 .day-timeline-booking-time{display:block;padding:1px 5px;background:#71353b;direction:ltr;text-align:left;white-space:nowrap;font-variant-numeric:tabular-nums}
 .day-timeline-booking-client,.day-timeline-booking-service{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-inline:5px;unicode-bidi:plaintext}
 .day-timeline-booking-client{padding-block-start:1px}
+.day-timeline-booking.has-phone{font-size:.75rem;line-height:1.1}
+.day-timeline-booking-phone{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-inline:5px;direction:ltr;font-variant-numeric:tabular-nums}
+.day-timeline-booking-time.compact{display:flex;gap:4px;justify-content:space-between}
+.day-timeline-booking-time.compact .booking-time-label{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.day-timeline-booking-time.compact .day-timeline-booking-phone{flex:none;padding:0}
 .day-timeline-booking-service{font-weight:400;color:#edd8ce}
 .day-timeline[data-salon-id="2"] .day-timeline-booking {
   background: #42265f;
@@ -630,13 +635,26 @@ function renderTimeline(layout,day,salonId,services,today,currentMinute){
     const time=dayTime(item.from)+'–'+dayTime(item.treatmentTo);
     const client=booking.client_name||dayLabel('Клієнт','לקוח');
     const service=booking.service_name||'';
+    const phone=booking.client_phone?.trim()||'';
     const card=node('button','','day-timeline-booking');
     card.type='button';
     const overlap=item.overlaps?dayLabel('Накладка','חפיפה'):'';
-    card.title=[time,client,service,overlap].filter(Boolean).join(' · ');
+    card.title=[time,client,phone,service,overlap].filter(Boolean).join(' · ');
     card.setAttribute('aria-label',card.title);
-    card.append(node('span',overlap?time+' · '+overlap:time,'day-timeline-booking-time'),
-      node('strong',client,'day-timeline-booking-client'),node('span',service,'day-timeline-booking-service'));
+    const clock=node('span',overlap?time+' · '+overlap:time,'day-timeline-booking-time');
+    card.append(clock,node('strong',client,'day-timeline-booking-client'));
+    if(phone){
+      card.classList.add('has-phone');
+      const number=node('bdi',phone,'day-timeline-booking-phone');
+      number.dir='ltr';
+      if(item.to-item.from<30){
+        clock.classList.add('compact');
+        clock.replaceChildren(node('span',clock.textContent,'booking-time-label'),number);
+      }else{
+        card.append(number);
+      }
+    }
+    card.append(node('span',service,'day-timeline-booking-service'));
     position(card,item);
     card.style.left='calc('+(item.lane*100/item.columns)+'% + 2px)';
     card.style.width='calc('+(100/item.columns)+'% - 4px)';
