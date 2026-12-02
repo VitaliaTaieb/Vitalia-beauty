@@ -142,9 +142,10 @@ button.danger { background: #ffe1e3; color: #9b1425; border-color: #df8793; }
 <label for="manualService" id="manualServiceLabel"></label><select id="manualService" required></select>
 </div>
 <div><label for="manualTime" id="manualTimeLabel"></label><input id="manualTime" type="time" required></div>
-<div><label for="manualName" id="manualNameLabel"></label><input id="manualName" maxlength="120" required></div>
-<div><label for="manualPhone" id="manualPhoneLabel"></label><input id="manualPhone" type="tel" dir="ltr" maxlength="25" required></div>
+<div><label for="manualName" id="manualNameLabel"></label><input id="manualName" autocomplete="off" dir="auto" aria-controls="manualClientMatches" maxlength="120" required></div>
+<div><label for="manualPhone" id="manualPhoneLabel"></label><input id="manualPhone" type="tel" dir="ltr" autocomplete="off" aria-controls="manualClientMatches" maxlength="25" required></div>
 </div>
+<div id="manualClientMatches" class="manual-service-matches" hidden></div>
 <label style="display:flex;align-items:center;gap:8px"><input id="manualAllowOverlap" type="checkbox" style="width:auto;min-height:0"> <span id="manualOverlapLabel"></span></label>
 <p id="manualStatus" role="status"></p><p id="manualLink"></p>
 <div class="actions"><button id="manualSubmit" type="submit"></button><button id="manualClose" type="button" class="secondary"></button></div>
@@ -378,10 +379,68 @@ function setupManualServicePicker(services) {
   };
 }
 
+let manualClientSearchTimer;
+let manualClientSearchRevision = 0;
+const manualClientMatches = $('manualClientMatches');
+
+function clearManualClientMatches() {
+  clearTimeout(manualClientSearchTimer);
+  manualClientSearchRevision++;
+  manualClientMatches.replaceChildren();
+  manualClientMatches.hidden = true;
+}
+
+function searchManualBookingClients(input, field) {
+  clearManualClientMatches();
+  const query = input.value.trim();
+  if (field === 'phone' ? query.replace(/\D/g, '').length < 3 : query.length < 2) return;
+  const revision = manualClientSearchRevision;
+  manualClientSearchTimer = setTimeout(async () => {
+    const current = () => revision === manualClientSearchRevision && manualDialog.open && !manualSaving;
+    if (!current()) return;
+    try {
+      const {clients} = await admin('search_booking_clients', {query, field, salon_id: manualSelection.salonId});
+      if (!current()) return;
+      for (const client of clients) {
+        const result = node('button', '', 'secondary');
+        result.type = 'button';
+        result.append(node('bdi', client.client_name), ' · ');
+        const number = node('bdi', client.client_phone);
+        number.dir = 'ltr';
+        result.append(number);
+        result.onclick = () => {
+          $('manualName').value = client.client_name;
+          $('manualPhone').value = client.client_phone;
+          clearManualClientMatches();
+          input.focus();
+        };
+        manualClientMatches.append(result);
+      }
+      if (!clients.length) {
+        const status = node('p', dayLabel('Збігів немає. Можна ввести нового клієнта вручну.', 'לא נמצאו לקוחות תואמים. אפשר להזין לקוח חדש ידנית.'), 'muted');
+        status.setAttribute('role', 'status');
+        manualClientMatches.append(status);
+      }
+      manualClientMatches.hidden = false;
+    } catch {
+      if (!current()) return;
+      const status = node('p', dayLabel('Пошук клієнтів недоступний. Можна ввести дані вручну.', 'חיפוש הלקוחות אינו זמין. אפשר להזין את הפרטים ידנית.'), 'muted');
+      status.setAttribute('role', 'status');
+      manualClientMatches.append(status);
+      manualClientMatches.hidden = false;
+    }
+  }, 250);
+}
+
+$('manualName').oninput = event => searchManualBookingClients(event.currentTarget, 'name');
+$('manualPhone').oninput = event => searchManualBookingClients(event.currentTarget, 'phone');
+manualDialog.addEventListener('close', clearManualClientMatches);
+
 function openManualBooking(day, salonId, services, clock = '') {
   manualSelection = {day, salonId};
   manualPending = null;
   manualForm.reset();
+  clearManualClientMatches();
   $('manualTime').value = clock;
   $('manualTitle').textContent = dayLabel('Додати запис', 'הוספת תור');
   $('manualContext').textContent = day + ' · ' + (salonId === 1 ? 'Vitalia Beauty · כפר יונה' : 'Vitalia Taieb · נתניה');
@@ -423,6 +482,7 @@ manualForm.addEventListener('submit', async event => {
     manualPending = {signature, token};
   }
   manualSaving = true;
+  clearManualClientMatches();
   $('manualSubmit').disabled = $('manualClose').disabled = true;
   const fields = manualForm.querySelectorAll('input, select');
   for (const field of fields) field.disabled = true;
