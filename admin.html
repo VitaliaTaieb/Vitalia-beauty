@@ -43,6 +43,9 @@
 .day-timeline-now::after{content:"";flex:1;border-top:2px solid #ff6154}
 .day-clock,.day-timeline-now time{background:#b52d24;color:#fff;border-radius:99px;padding:3px 6px;font-size:.8rem;font-variant-numeric:tabular-nums}
 #dayMoveForm{display:grid;gap:12px}
+.manual-service-search{margin-block-end:8px}
+.manual-service-matches{margin-block:4px 8px;max-height:12rem;overflow:auto}
+.manual-service-matches button{display:block;width:100%;text-align:start;margin-block-end:4px}
 .day-controls{display:grid;gap:8px;margin:12px 0}
 .day-controls h3,.day-controls p{margin:0}
 .day-controls .actions{justify-content:start}
@@ -132,7 +135,12 @@ button.danger { background: #ffe1e3; color: #9b1425; border-color: #df8793; }
 <h2 id="manualTitle"></h2><p id="manualContext"></p>
 <form id="manualForm">
 <div class="grid">
-<div><label for="manualService" id="manualServiceLabel"></label><select id="manualService" required></select></div>
+<div>
+<label for="manualServiceSearch" id="manualServiceSearchLabel"></label>
+<input id="manualServiceSearch" class="manual-service-search" type="search" dir="auto" autocomplete="off" aria-controls="manualServiceMatches">
+<div id="manualServiceMatches" class="manual-service-matches" hidden></div>
+<label for="manualService" id="manualServiceLabel"></label><select id="manualService" required></select>
+</div>
 <div><label for="manualTime" id="manualTimeLabel"></label><input id="manualTime" type="time" required></div>
 <div><label for="manualName" id="manualNameLabel"></label><input id="manualName" maxlength="120" required></div>
 <div><label for="manualPhone" id="manualPhoneLabel"></label><input id="manualPhone" type="tel" dir="ltr" maxlength="25" required></div>
@@ -323,6 +331,53 @@ const manualDialog = $('manualBooking');
 const manualForm = $('manualForm');
 let manualSelection, manualPending, manualSaving = false;
 
+function setupManualServicePicker(services) {
+  const search = $('manualServiceSearch');
+  const matches = $('manualServiceMatches');
+  const select = $('manualService');
+  $('manualServiceSearchLabel').textContent = dayLabel('Пошук послуги', 'חיפוש טיפול');
+  search.placeholder = dayLabel('Введіть кілька літер назви', 'הקלידי כמה אותיות משם הטיפול');
+  select.replaceChildren(new Option(dayLabel('Оберіть процедуру', 'בחרי טיפול'), ''),
+    ...services.map(service => new Option(service.name, String(service.id))));
+  matches.replaceChildren();
+  matches.hidden = true;
+  select.onchange = () => {
+    search.value = services.find(service => String(service.id) === select.value)?.name || '';
+    matches.replaceChildren();
+    matches.hidden = true;
+  };
+  search.oninput = () => {
+    select.value = '';
+    matches.replaceChildren();
+    const query = search.value.trim().toLocaleLowerCase();
+    matches.hidden = !query;
+    if (!query) return;
+    const matchingServices = services.filter(service => service.name.toLocaleLowerCase().includes(query));
+    for (const service of matchingServices) {
+      const result = node('button', service.name, 'secondary');
+      result.type = 'button';
+      result.dir = 'auto';
+      result.onclick = () => {
+        select.value = String(service.id);
+        select.onchange();
+        select.focus();
+      };
+      matches.append(result);
+    }
+    if (!matchingServices.length) {
+      const status = node('p', dayLabel('Послуг не знайдено.', 'לא נמצאו טיפולים'), 'muted');
+      status.setAttribute('role', 'status');
+      matches.append(status);
+    }
+  };
+  search.onkeydown = event => {
+    if (event.key !== 'Enter' || event.isComposing || matches.hidden) return;
+    event.preventDefault();
+    const results = matches.querySelectorAll('button');
+    if (results.length === 1) results[0].click();
+  };
+}
+
 function openManualBooking(day, salonId, services, clock = '') {
   manualSelection = {day, salonId};
   manualPending = null;
@@ -340,8 +395,7 @@ function openManualBooking(day, salonId, services, clock = '') {
   $('manualStatus').textContent = '';
   $('manualLink').replaceChildren();
   $('manualSubmit').disabled = false;
-  $('manualService').replaceChildren(new Option(dayLabel('Оберіть процедуру', 'בחרי טיפול'), ''),
-    ...services.map(service => new Option(service.name, service.id)));
+  setupManualServicePicker(services);
   for (const field of manualForm.querySelectorAll('input, select')) field.disabled = false;
   manualDialog.showModal();
 }
