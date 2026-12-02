@@ -62,6 +62,20 @@ Deno.serve(async (req) => {
   if (!Number.isInteger(salon) || ![1, 2].includes(salon)) return reply({ error: "SALON" }, 400, origin);
   const db = dbClient(url, secret);
   try {
+    if (input.action === 'search_booking_clients') {
+      const searchText = typeof input.query === "string" ? input.query.trim() : "";
+      const field = input.field;
+      if (searchText.length > 120 || (field !== "name" && field !== "phone") ||
+          (field === "phone" ? !/^[+0-9().\s-]+$/.test(searchText) ||
+            searchText.replace(/\D/g, "").length < 3 : searchText.length < 2)) {
+        return reply({error: "INVALID_CLIENT_SEARCH"}, 400, origin);
+      }
+      const {data, error} = await db.rpc("vitalia_search_booking_clients", {
+        search_text: searchText, search_phone: field === "phone",
+      });
+      if (error) throw error;
+      return reply({clients: data}, 200, origin);
+    }
 
     if (input.action === 'create_booking') {
       const serviceId = input.service_id;
