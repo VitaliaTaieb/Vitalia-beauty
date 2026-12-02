@@ -47,6 +47,53 @@
 .day-management form{margin-block:12px 18px}
 .day-management .item button{min-height:36px;padding:5px 10px}
 details>summary{cursor:pointer;color:var(--gold);font-weight:700}
+
+:root {
+  color-scheme: light;
+  --bg: #fff;
+  --panel: #fff;
+  --gold: #79500b;
+  --muted: #51596a;
+  --border: #d5dae3;
+}
+body { color: #202736; }
+input, select { background: #fff; color: #202736; border-color: #a0aabc; }
+button { background: #ffd36a; }
+button.danger { background: #ffe1e3; color: #9b1425; border-color: #df8793; }
+.error { color: #a31c31; }
+.ok { color: #166536; }
+.item { border-bottom-color: var(--border); }
+.tabselected { box-shadow: inset 0 0 0 2px #79500b; }
+.month-grid button { background: #fff5d9; color: #634106; border-color: #dec27d; }
+.month-grid .selected { outline-color: #925d08; }
+.day-timeline, .day-timeline-lane { border-color: var(--border); background: #fff; }
+.day-timeline-tick { color: #535d6e; }
+.day-timeline-tick.hour { color: #202736; }
+.day-timeline-zone { background: repeating-linear-gradient(135deg,#f6f7f9 0 7px,#dce1e9 7px 8px); }
+.day-timeline-zone.free { background: #d5f8e2; }
+.day-timeline-zone.other { background: repeating-linear-gradient(135deg,#ffe1e6 0 7px,#f3aeb9 7px 8px); }
+.day-timeline-line { border-color: #46567529; }
+.day-timeline-line.hour { border-color: #46567566; }
+.day-timeline-add { color: #166536; }
+.day-timeline-add:hover, .day-timeline-add:focus-visible { background: #16934824; }
+.day-timeline-booking {
+  background: #ffdce2;
+  color: #591320;
+  border-color: #e34b65;
+  border-inline-start-color: #cb2445;
+}
+.day-timeline-booking-time { background: #b91c3c; color: #fff; }
+.day-timeline-booking-service { color: #661a29; }
+.day-timeline[data-salon-id="2"] .day-timeline-booking {
+  background: #eadbff;
+  color: #3d1864;
+  border-color: #a46be3;
+  border-inline-start-color: #7a38bf;
+}
+.day-timeline[data-salon-id="2"] .day-timeline-booking-time { background: #7035b3; }
+.day-timeline[data-salon-id="2"] .day-timeline-booking-service { color: #482375; }
+.day-timeline-booking:focus-visible, .day-timeline-add:focus-visible { outline-color: #202736; }
+.day-timeline-dialog, #manualBooking { background: #fff; color: #202736; border-color: #a0aabc; }
 </style>
 </head>
 <body>
@@ -76,7 +123,7 @@ details>summary{cursor:pointer;color:var(--gold);font-weight:700}
 <p id="whatsappState" class="muted"></p></details></section>
 
 </main>
-<dialog id="manualBooking" aria-labelledby="manualTitle" style="width:min(92vw,530px);max-height:90vh;overflow:auto;background:#181818;color:#f5eddd;border:1px solid #79673f;border-radius:14px;padding:20px">
+<dialog id="manualBooking" aria-labelledby="manualTitle" style="width:min(92vw,530px);max-height:90vh;overflow:auto;border:1px solid #a0aabc;border-radius:14px;padding:20px">
 <h2 id="manualTitle"></h2><p id="manualContext"></p>
 <form id="manualForm">
 <div class="grid">
