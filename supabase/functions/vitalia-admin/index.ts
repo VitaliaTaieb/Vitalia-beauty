@@ -77,13 +77,20 @@ Deno.serve(async (req) => {
       return reply({clients: data}, 200, origin);
     }
 
-    if (input.action === 'create_booking') {
+    if (input.action === 'create_booking' || input.action === 'create_manual_bookings') {
+      const batch = input.action === 'create_manual_bookings';
       const serviceId = input.service_id;
+      const serviceIds = input.service_ids;
+      const validServices = batch
+        ? Array.isArray(serviceIds) && serviceIds.length >= 2 && serviceIds.length <= 20 &&
+          serviceIds.every((id: number) => Number.isSafeInteger(id) && id > 0) &&
+          new Set(serviceIds).size === serviceIds.length
+        : Number.isSafeInteger(serviceId) && serviceId > 0;
       const clientName = typeof input.client_name === 'string' ? input.client_name.trim() : '';
       const clientPhone = typeof input.client_phone === 'string' ? input.client_phone.trim() : '';
       const stamp = input.starts_at;
       const token = input.token;
-      if (!Number.isSafeInteger(serviceId) || serviceId < 1 || !clientName || clientName.length > 120 ||
+      if (!validServices || !clientName || clientName.length > 120 ||
           !/^[+0-9().\s-]{7,25}$/.test(clientPhone) || !/^\d{7,15}$/.test(clientPhone.replace(/\D/g, '')) ||
           typeof token !== 'string' || !/^[a-f0-9]{64}$/.test(token) || typeof stamp !== 'string' ||
           !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:00\.000Z$/.test(stamp)) {
@@ -92,6 +99,26 @@ Deno.serve(async (req) => {
       const start = new Date(stamp);
       if (!Number.isFinite(start.getTime()) || start.toISOString() !== stamp) {
         return reply({error: 'INVALID_BOOKING_TIME'}, 400, origin);
+      }
+      if (batch) {
+        const hashValue = async (value: string) => {
+          const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
+          return Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join('');
+        };
+        const tokens = await Promise.all(serviceIds.map((id: number, index: number) =>
+          hashValue(JSON.stringify(['manual-booking', token, salon, stamp, serviceIds, clientName, clientPhone, input.allow_overlap === true, id, index]))));
+        const hashes = await Promise.all(tokens.map(hashValue));
+        const {data, error} = await db.rpc('vitalia_create_manual_bookings', {
+          p_salon: salon, p_services: serviceIds, p_start: stamp, p_name: clientName,
+          p_phone: clientPhone, p_hashes: hashes, p_allow_overlap: input.allow_overlap === true,
+        });
+        if (!error) return reply({ids: data, client_tokens: tokens}, 201, origin);
+        if (error.code === '23P01') return reply({error: 'BOOKING_OVERLAP'}, 409, origin);
+        if (['SERVICE_NOT_FOUND', 'INVALID_SERVICE_DURATION', 'INVALID_BOOKING_TIME', 'SALON_CLOSED',
+            'SLOT_UNAVAILABLE', 'OUTSIDE_OVERRIDE', 'DURING_BREAK', 'INVALID_BOOKING_DATA'].includes(error.message)) {
+          return reply({error: error.message}, 409, origin);
+        }
+        throw error;
       }
       const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token));
       const hash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
