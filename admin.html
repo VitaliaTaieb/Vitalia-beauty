@@ -46,8 +46,10 @@
 .manual-service-search{margin-block-end:8px}
 .manual-service-matches{margin-block:4px 8px;max-height:12rem;overflow:auto}
 .manual-service-matches button{display:block;width:100%;text-align:start;margin-block-end:4px}
-.day-controls{display:grid;gap:8px;margin:12px 0}
-.day-controls h3,.day-controls p{margin:0}
+.day-salon{margin-block-start:16px;padding-block-start:14px;border-block-start:1px solid var(--border)}
+.day-salon h3,.day-salon p{margin:0}
+.day-salon h3{margin-block-end:8px}
+.day-controls{display:grid;gap:8px;margin-block-start:10px}
 .day-controls .actions{justify-content:start}
 .day-controls .actions>*{flex:0 1 auto}
 .day-controls .actions button{padding:7px 11px}
@@ -604,7 +606,7 @@ function createDayView(){
   let panel=$('vitaliaDayView');
   if(panel)return panel;
   panel=document.createElement('section');panel.id='vitaliaDayView';
-  panel.style.cssText='margin:14px 0;padding:10px;border:1px solid #d9b568;border-radius:14px;background:#151515';
+  panel.style.cssText='margin:14px 0;padding:10px;border:1px solid var(--border);border-radius:14px;background:var(--panel)';
   const header=document.createElement('div');header.style.cssText='display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap';
   const title=document.createElement('h2');title.id='vitaliaDayTitle';title.style.margin='0';
   const controls=document.createElement('div');controls.className='actions';
@@ -960,8 +962,7 @@ function salonName(id){return id===1?'Vitalia Beauty · כפר יונה':'Vitali
 function renderDaySchedule(){
   const day=selectedCalendarDay;
   const schedule=$('vitaliaDaySchedule');
-  const controls=node('div','','day-controls');
-  schedule.replaceChildren(controls);
+  schedule.replaceChildren();
   $('vitaliaDayTitle').textContent=new Date(day+'T12:00:00Z').toLocaleDateString(lang==='he'?'he-IL':'uk-UA',{day:'numeric',month:'long',year:'numeric',weekday:'long'});
   const appointments=(calendarData.allBookings||[]).filter(b=>b.status==='confirmed')
     .map(b=>bookingInterval(b,day)).filter(Boolean);
@@ -969,9 +970,12 @@ function renderDaySchedule(){
   const currentMinute=dayMins(dayClock(new Date()));
   for(const id of calendarData.salons||[]){
     const data=calendarData.schedules[id];
-    const area=node('section','');
-    const settings=node('section','','card');
-    settings.append(node('h3',salonName(id)));
+    const area=node('section','','day-salon');
+    const heading=node('h3',salonName(id));
+    heading.id='daySalonTitle'+id;
+    heading.dir='auto';
+    area.setAttribute('aria-labelledby',heading.id);
+    const settings=node('div','','day-controls');
     const state=calendarDayState(day,id);
     const {closed,holiday}=state;
     const slots=state.slots.map(s=>({from:dayMins(s.start_time),to:dayMins(s.end_time)}));
@@ -1005,12 +1009,14 @@ function renderDaySchedule(){
       buttons.append(toggle,hours,pause);
       settings.append(buttons);
     }
-    controls.append(settings);
     const layout=timelineLayout(slots,breaks,appointments,id,closed);
-    if(layout){
-      area.append(node('h3',salonName(id)),renderTimeline(layout,day,id,services,today,currentMinute));
-      schedule.append(area);
+    area.append(heading);
+    if(!layout?.cards.length){
+      area.append(node('p',dayLabel('На цю дату записів немає','אין תורים בתאריך הזה')));
     }
+    if(layout)area.append(renderTimeline(layout,day,id,services,today,currentMinute));
+    area.append(settings);
+    schedule.append(area);
   }
 }
 drawCalendar=function(){
