@@ -102,6 +102,38 @@ button.danger { background: #ffe1e3; color: #9b1425; border-color: #df8793; }
 .day-timeline[data-salon-id="2"] .day-timeline-booking-service { color: #482375; }
 .day-timeline-booking:focus-visible, .day-timeline-add:focus-visible { outline-color: #202736; }
 .day-timeline-dialog, #manualBooking { background: #fff; color: #202736; border-color: #a0aabc; }
+
+:root { --gold: #000; --muted: #000; }
+body, input, select, textarea, button { color: #000; }
+body { line-height: 1.45; }
+label, button, .day-timeline-tick { font-weight: 600; }
+.month-grid button, .day-timeline-dialog, #manualBooking { color: #000; }
+.day-timeline-tick.hour, .day-clock, .day-timeline-now time { color: #000; }
+.day-clock, .day-timeline-now time { background: #ffceca; }
+.day-timeline-booking, .day-timeline[data-salon-id="2"] .day-timeline-booking,
+.day-timeline-booking-service, .day-timeline[data-salon-id="2"] .day-timeline-booking-service { color: #000; }
+.day-timeline-booking-time { background: #ffb4c1; color: #000; font-weight: 700; }
+.day-timeline[data-salon-id="2"] .day-timeline-booking-time { background: #d8b9fa; }
+.day-timeline-booking-client, .day-timeline-booking-service {
+  flex: 0 0 auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+#bufferPicker { min-width: 0; }
+#bufferPicker summary, #bufferChoices button {
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid #a0aabc;
+  border-radius: 8px;
+  background: #fff;
+  color: #000;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+#bufferChoices { max-height: 16rem; overflow: auto; margin-top: 6px; }
+#bufferChoices button { display: block; width: 100%; margin-block-end: 4px; }
+#bufferChoices button[aria-pressed="true"] { background: #fff1cb; }
 </style>
 </head>
 <body>
@@ -121,7 +153,7 @@ button.danger { background: #ffe1e3; color: #9b1425; border-color: #df8793; }
 <div class="twocol">
 <section class="card"><h2 data-t="serviceBreak">Пауза після процедури</h2>
 <form id="serviceBreakForm"><div class="grid">
-<div><label for="bufferService" data-t="procedure">Процедура</label><select id="bufferService" required></select></div>
+<div><label id="bufferLabel" data-t="procedure">Процедура</label><input id="bufferService" type="hidden"><details id="bufferPicker"><summary aria-labelledby="bufferLabel bufferCaption"><span id="bufferCaption" dir="auto"></span></summary><div id="bufferChoices"></div></details></div>
 <div><label for="bufferMinutes" data-t="pauseMinutes">Пауза (хвилин)</label><input id="bufferMinutes" type="number" min="0" max="1440" step="5" value="0" required></div></div>
 <div class="actions" style="margin-top:12px"><button type="submit" data-t="savePause">Зберегти паузу</button></div></form>
 <p class="muted" data-t="pauseExplainer">Час після процедури резервується до наступного запису.</p></section></div>
@@ -243,7 +275,35 @@ function selectableServices(data, salonId){
     return true;
   });
 }
-function renderServiceBreaks(data){const select=$('bufferService'),wasSelected=select.value;select.replaceChildren();const rows=selectableServices(data,salon);for(const s of rows)select.add(new Option(s.name+' · '+s.break_after_minutes+' '+(lang==='he'?'דק׳':'хв'),String(s.id)));if(rows.some(s=>String(s.id)===wasSelected))select.value=wasSelected;const current=rows.find(s=>String(s.id)===select.value);$('bufferMinutes').value=current?String(current.break_after_minutes):'0';select.onchange=()=>{$('bufferMinutes').value=String((rows.find(s=>String(s.id)===select.value)||{}).break_after_minutes??0)};}
+function renderServiceBreaks(data){
+  const field=$('bufferService');
+  const picker=$('bufferPicker');
+  const caption=$('bufferCaption');
+  const choices=$('bufferChoices');
+  const rows=selectableServices(data,salon);
+  const items=rows.map(service=>{
+    const label=service.name+' · '+service.break_after_minutes+' '+(lang==='he'?'דק׳':'хв');
+    const button=node('button',label);
+    button.type='button';
+    button.dir='auto';
+    const item={service,label,button};
+    button.onclick=()=>{
+      selectItem(item);
+      picker.open=false;
+      picker.querySelector('summary').focus();
+    };
+    return item;
+  });
+  function selectItem(item){
+    field.value=item?String(item.service.id):'';
+    caption.textContent=item?.label??(lang==='he'?'אין טיפולים':'Немає процедур');
+    $('bufferMinutes').value=String(item?.service.break_after_minutes??0);
+    for(const choice of items)choice.button.setAttribute('aria-pressed',String(choice===item));
+  }
+  choices.replaceChildren(...items.map(item=>item.button));
+  selectItem(items.find(item=>String(item.service.id)===field.value)??items[0]);
+  $('serviceBreakForm').querySelector('button[type="submit"]').disabled=!items.length;
+}
 function renderServiceEditor(data){const select=$('editService'),prior=select.value,priorSalon=select.dataset.salon;select.replaceChildren(new Option(t('newService'),''));const rows=selectableServices(data,salon);for(const s of rows)select.add(new Option(s.name+' · ₪'+s.price,String(s.id)));select.dataset.salon=String(salon);if(priorSalon===String(salon)&&rows.some(s=>String(s.id)===prior))select.value=prior;select.onchange=()=>{const s=rows.find(x=>String(x.id)===select.value);$('serviceName').value=s?.name||'';$('servicePrice').value=s?String(s.price):'';$('serviceDuration').value=s?String(s.duration_minutes):'';$('servicePause').value=String(s?.break_after_minutes||0);};select.onchange();}
 $('serviceForm').addEventListener('submit',e=>{e.preventDefault();if(!confirm(t('confirmService')))return;action(async()=>{const d=await admin('save_service',{id:$('editService').value?Number($('editService').value):null,name:$('serviceName').value.trim(),price:Number($('servicePrice').value),duration_minutes:Number($('serviceDuration').value),break_after_minutes:Number($('servicePause').value)});await load();$('editService').value=String(d.id);$('editService').onchange();});});
 async function load(){
