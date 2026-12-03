@@ -137,6 +137,8 @@ label, button, .day-timeline-tick { font-weight: 600; }
 #bufferChoices { max-height: 16rem; overflow: auto; margin-top: 6px; }
 #bufferChoices button { display: block; width: 100%; margin-block-end: 4px; }
 #bufferChoices button[aria-pressed="true"] { background: #fff1cb; }
+#manualChosenServices li { margin-block: 6px; overflow-wrap: anywhere; }
+#manualLink a { display: block; }
 </style>
 </head>
 <body>
@@ -174,7 +176,7 @@ label, button, .day-timeline-tick { font-weight: 600; }
 <label for="manualServiceSearch" id="manualServiceSearchLabel"></label>
 <input id="manualServiceSearch" class="manual-service-search" type="search" dir="auto" autocomplete="off" aria-controls="manualServiceMatches">
 <div id="manualServiceMatches" class="manual-service-matches" hidden></div>
-<label for="manualService" id="manualServiceLabel"></label><select id="manualService" required></select>
+<label for="manualService" id="manualServiceLabel"></label><select id="manualService"></select><ol id="manualChosenServices"></ol>
 </div>
 <div><label for="manualTime" id="manualTimeLabel"></label><input id="manualTime" type="time" required></div>
 <div><label for="manualName" id="manualNameLabel"></label><input id="manualName" autocomplete="off" dir="auto" aria-controls="manualClientMatches" maxlength="120" required></div>
@@ -396,6 +398,27 @@ const manualForm = $('manualForm');
 let manualSelection, manualPending, manualSaving = false;
 
 function setupManualServicePicker(services) {
+  const chosen = $('manualChosenServices');
+  chosen.replaceChildren();
+  const picked = manualSelection.services;
+  function renderChosen(){
+    chosen.replaceChildren(...picked.map(service=>{
+      const row = node('li','');
+      const name = node('span',service.name);
+      name.dir = 'auto';
+      const remove = node('button',dayLabel('Видалити','הסרה'),'secondary');
+      remove.type = 'button';
+      remove.setAttribute('aria-label',remove.textContent+' '+service.name);
+      remove.onclick = () => {
+        if(manualSaving)return;
+        picked.splice(picked.indexOf(service),1);
+        renderChosen();
+        search.focus();
+      };
+      row.append(name,' ',remove);
+      return row;
+    }));
+  }
   const search = $('manualServiceSearch');
   const matches = $('manualServiceMatches');
   const select = $('manualService');
@@ -406,7 +429,16 @@ function setupManualServicePicker(services) {
   matches.replaceChildren();
   matches.hidden = true;
   select.onchange = () => {
-    search.value = services.find(service => String(service.id) === select.value)?.name || '';
+    const service = services.find(service => String(service.id) === select.value);
+    if(!manualSaving && service && !picked.includes(service) && picked.length < 20){
+      picked.push(service);
+      renderChosen();
+      $('manualStatus').textContent = '';
+    }else if(service && picked.length >= 20 && !picked.includes(service)){
+      $('manualStatus').textContent = dayLabel('Можна додати до 20 послуг.', 'אפשר להוסיף עד 20 טיפולים.');
+    }
+    select.value = '';
+    search.value = '';
     matches.replaceChildren();
     matches.hidden = true;
   };
@@ -424,7 +456,7 @@ function setupManualServicePicker(services) {
       result.onclick = () => {
         select.value = String(service.id);
         select.onchange();
-        select.focus();
+        search.focus();
       };
       matches.append(result);
     }
@@ -500,14 +532,14 @@ $('manualPhone').oninput = event => searchManualBookingClients(event.currentTarg
 manualDialog.addEventListener('close', clearManualClientMatches);
 
 function openManualBooking(day, salonId, services, clock = '') {
-  manualSelection = {day, salonId};
+  manualSelection = {day, salonId, services: []};
   manualPending = null;
   manualForm.reset();
   clearManualClientMatches();
   $('manualTime').value = clock;
   $('manualTitle').textContent = dayLabel('Додати запис', 'הוספת תור');
   $('manualContext').textContent = day + ' · ' + (salonId === 1 ? 'Vitalia Beauty · כפר יונה' : 'Vitalia Taieb · נתניה');
-  $('manualServiceLabel').textContent = dayLabel('Процедура', 'טיפול');
+  $('manualServiceLabel').textContent = dayLabel('Додати послугу', 'הוספת טיפול');
   $('manualTimeLabel').textContent = dayLabel('Час', 'שעה');
   $('manualNameLabel').textContent = dayLabel('Ім’я клієнта', 'שם הלקוח');
   $('manualPhoneLabel').textContent = dayLabel('Телефон клієнта', 'טלפון הלקוח');
@@ -534,8 +566,16 @@ manualForm.addEventListener('submit', async event => {
     status.textContent = dayLabel('Оберіть дійсний майбутній час.', 'בחרי שעה עתידית תקינה.');
     return;
   }
+  const services = manualSelection.services;
+  if (!services.length) {
+    status.textContent = dayLabel('Додайте хоча б одну послугу.', 'הוסיפי לפחות טיפול אחד.');
+    $('manualServiceSearch').focus();
+    return;
+  }
+  const batch = services.length > 1;
   const details = {
-    salon_id: salonId, service_id: Number($('manualService').value), starts_at: new Date(stamp).toISOString(),
+    salon_id: salonId, starts_at: new Date(stamp).toISOString(),
+    ...(batch ? {service_ids: services.map(service => Number(service.id))} : {service_id: Number(services[0].id)}),
     client_name: $('manualName').value.trim(), client_phone: $('manualPhone').value.trim(),
     allow_overlap: $('manualAllowOverlap').checked,
   };
@@ -547,19 +587,23 @@ manualForm.addEventListener('submit', async event => {
   manualSaving = true;
   clearManualClientMatches();
   $('manualSubmit').disabled = $('manualClose').disabled = true;
-  const fields = manualForm.querySelectorAll('input, select');
+  const fields = manualForm.querySelectorAll('input, select, #manualChosenServices button');
   for (const field of fields) field.disabled = true;
   status.textContent = dayLabel('Зберігаю…', 'שומרת…');
   let saved = false;
   try {
-    const result = await admin('create_booking', {...details, token: manualPending.token});
+    const result = await admin(batch ? 'create_manual_bookings' : 'create_booking', {...details, token: manualPending.token});
     saved = true;
     status.textContent = dayLabel('Запис збережено.', 'התור נשמר.');
-    const link = node('a', dayLabel('Посилання для клієнта', 'קישור ללקוח'));
-    link.href = '/#booking=' + result.client_token;
-    link.target = '_blank';
-    link.rel = 'noopener noreferrer';
-    $('manualLink').append(link);
+    const tokens = batch ? result.client_tokens : [result.client_token];
+    tokens.forEach((token,index) => {
+      const link = node('a',batch ? services[index].name : dayLabel('Посилання для клієнта', 'קישור ללקוח'));
+      link.href = '/#booking=' + token;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.dir = 'auto';
+      $('manualLink').append(link);
+    });
     try { await loadCalendar(); }
     catch { status.textContent = dayLabel('Запис збережено. Оновіть календар.', 'התור נשמר. יש לרענן את היומן.'); }
   } catch (error) {
