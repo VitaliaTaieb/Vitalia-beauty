@@ -81,7 +81,8 @@ button.danger { background: #ffe1e3; color: #9b1425; border-color: #df8793; }
 .day-timeline-tick.hour { color: #202736; }
 .day-timeline-zone { background: repeating-linear-gradient(135deg,#f6f7f9 0 7px,#dce1e9 7px 8px); }
 .day-timeline-zone.free { background: #b8eac5; }
-.day-timeline-zone.break { background: #dc2626; }
+.day-timeline-zone.break { background: #dc2626; color: #fff; }
+.day-timeline-break-label { position: absolute; inset-inline-end: 0; z-index: 2; max-height: 100%; overflow: hidden; padding-inline: 5px; background: #b91c1c; color: #fff; font-size: .75rem; pointer-events: none; }
 .day-timeline-zone.other { background: repeating-linear-gradient(135deg,#e6e9ef 0 7px,#aab3c2 7px 8px); }
 .day-timeline-line { border-color: #46567529; }
 .day-timeline-line.hour { border-color: #46567566; }
@@ -748,7 +749,7 @@ function timelineLayout(slots,breaks,appointments,salonId,closed){
   for(let i=0;i<boundaries.length-1;i++){
     const start=boundaries[i],end=boundaries[i+1];
     const covers=item=>item.from<=start&&item.to>=end;
-    const kind=closed||!slots.some(covers)?'closed':breaks.some(covers)?'break':
+    const kind=!closed&&breaks.some(covers)?'break':closed||!slots.some(covers)?'closed':
       other.some(covers)?'other':own.some(covers)?'busy':'free';
     const previous=zones[zones.length-1];
     if(previous?.kind===kind)previous.to=end;
@@ -830,6 +831,12 @@ function renderTimeline(layout,day,salonId,services,today,currentMinute){
     position(block,zone);
     block.title=labels[zone.kind]+' · '+dayTime(zone.from)+'–'+dayTime(zone.to);
     lane.append(block);
+    if(zone.kind==='break'){
+      const label=node('span',labels.break,'day-timeline-break-label');
+      label.style.top=at(zone.from);
+      label.style.maxHeight=minute(zone.to-zone.from);
+      lane.append(label);
+    }
   }
   for(const tick of layout.ticks){
     const emphasis=tick%60===0?' hour':'';
