@@ -141,6 +141,17 @@ label, button, .day-timeline-tick { font-weight: 600; }
 #manualChosenServices li { margin-block: 6px; overflow-wrap: anywhere; }
 #manualLink a { display: block; }
 #calendarCard { background: #f3f7fb; }
+#calendarMonth, #calendarFilter {
+  min-height: 44px;
+  background: #e6effc;
+  border: 1px solid #426a9e;
+  color: #152e52;
+  font-weight: 800;
+}
+#calendarMonth:focus-visible, #calendarFilter:focus-visible {
+  outline: 2px solid #173b67;
+  outline-offset: 2px;
+}
 .month-grid button { background: #fff; border-color: #cbd7e5; }
 .month-grid button[aria-current="date"] { background: #edf4ff; border-color: #426a9e; font-weight: 800; }
 .month-grid button.selected { background: #dbeafe; outline-color: #244d85; outline-offset: -2px; }
