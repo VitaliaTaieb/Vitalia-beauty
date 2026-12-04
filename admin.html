@@ -171,6 +171,7 @@ label, button, .day-timeline-tick { font-weight: 600; }
 .day-online-status.open { background: #d7f5df; color: #14532d; }
 .day-online-status.closed { background: #fee2e2; color: #7f1d1d; }
 .day-controls button.day-date-toggle { background: #6b38aa; border-color: #542986; color: #fff; font-weight: 800; }
+.day-controls button.day-date-toggle.open-date { background: #167245; border-color: #115837; }
 .day-salon[data-salon-id="1"] .day-add-booking { background: #ffd45e; border-color: #9c6700; color: #2d1c00; }
 .day-salon[data-salon-id="1"] .day-work-hours { background: #ffdce2; border-color: #b65c70; color: #000; }
 .day-salon[data-salon-id="2"] .day-work-hours { background: #dcefff; border-color: #5d97bd; color: #000; }
@@ -1081,7 +1082,7 @@ function renderDaySchedule(){
     if(holiday)settings.append(node('p',holiday.name_he||'','muted'));
     if(day>=today){
       const buttons=node('div','','actions');
-      const toggle=node('button',open?t('close'):t('open'),'secondary day-date-toggle');
+      const toggle=node('button',open?t('close'):t('open'),open?'secondary day-date-toggle':'secondary day-date-toggle open-date');
       toggle.type='button';
       toggle.onclick=()=>{
         if(!open&&!slots.length){showDayManagement(day,id,data,state,'hours');return;}
