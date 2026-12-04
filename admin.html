@@ -140,6 +140,23 @@ label, button, .day-timeline-tick { font-weight: 600; }
 #bufferChoices button[aria-pressed="true"] { background: #fff1cb; }
 #manualChosenServices li { margin-block: 6px; overflow-wrap: anywhere; }
 #manualLink a { display: block; }
+#calendarCard { background: #f3f7fb; }
+.month-grid button { background: #fff; border-color: #cbd7e5; }
+.month-grid button[aria-current="date"] { background: #edf4ff; border-color: #426a9e; font-weight: 800; }
+.month-grid button.selected { background: #dbeafe; outline-color: #244d85; outline-offset: -2px; }
+.month-grid .holiday { border-color: #b06d24; }
+#vitaliaDayTitle { padding: 6px 10px; border-radius: 8px; background: #e6effc; color: #152e52; }
+#vitaliaToday { background: #173b67; border-color: #173b67; color: #fff; font-weight: 800; }
+.day-salon h3 { padding: 8px 12px; border-radius: 8px; color: #000; }
+.day-salon[data-salon-id="1"] h3 { background: #ffdce2; }
+.day-salon[data-salon-id="2"] h3 { background: #dcefff; }
+.day-controls .day-online-status { width: fit-content; padding: 5px 9px; border-radius: 6px; font-weight: 800; }
+.day-online-status.open { background: #d7f5df; color: #14532d; }
+.day-online-status.closed { background: #fee2e2; color: #7f1d1d; }
+.day-date-toggle { background: #e9e1fa; border-color: #8c70b2; color: #382352; }
+.day-salon[data-salon-id="1"] .day-add-booking { background: #ffd45e; border-color: #9c6700; color: #2d1c00; }
+.day-salon[data-salon-id="1"] .day-work-hours { background: #b5ecc8; border-color: #397c4e; color: #123b21; }
+.day-salon[data-salon-id="1"] .day-breaks { background: #b91c1c; border-color: #991b1b; color: #fff; }
 </style>
 </head>
 <body>
@@ -364,6 +381,7 @@ function drawCalendar(){
   const root=$('adminCalendar');
   root.replaceChildren();
   const [year,month]=$('calendarMonth').value.split('-').map(Number);
+  const today=localDay(new Date().toISOString());
   const weekdays=lang==='he'?['א','ב','ג','ד','ה','ו','ש']:['Нд','Пн','Вт','Ср','Чт','Пт','Сб'];
   for(const weekday of weekdays)root.append(node('strong',weekday));
   for(let i=0;i<new Date(year,month-1,1).getDay();i++)root.append(node('span',''));
@@ -376,6 +394,7 @@ function drawCalendar(){
     const button=node('button',String(date),key===selectedCalendarDay?'selected':'');
     button.type='button';
     button.setAttribute('aria-pressed',String(key===selectedCalendarDay));
+    if(key===today)button.setAttribute('aria-current','date');
     if(holiday){button.classList.add('holiday');button.title=holiday.name_he;}
     if(items.length)button.append(node('small',String(items.length)+' '+dayLabel('записів','תורים')));
     if(isOpen)button.append(node('small',dayLabel('Відкрито','פתוח')));
@@ -658,6 +677,7 @@ function createDayView(){
   const controls=document.createElement('div');controls.className='actions';
   const today=node('button',t('today'),'secondary');
   today.type='button';
+  today.id='vitaliaToday';
   today.dataset.t='today';
   today.onclick=()=>goToCalendarDay(localDay(new Date().toISOString()));
   for(const [delta,symbol] of [[-1,'‹'],[1,'›']]){
@@ -1023,6 +1043,7 @@ function renderDaySchedule(){
   for(const id of calendarData.salons||[]){
     const data=calendarData.schedules[id];
     const area=node('section','','day-salon');
+    area.dataset.salonId=String(id);
     const heading=node('h3',salonName(id));
     heading.id='daySalonTitle'+id;
     heading.dir='auto';
@@ -1035,25 +1056,25 @@ function renderDaySchedule(){
     const services=selectableServices(data,id);
     const open=!closed&&slots.length>0;
     settings.append(node('p',open?dayLabel('Відкрито для онлайн-запису','פתוח להזמנות'):
-      dayLabel('Закрито для онлайн-запису','סגור להזמנות'),'muted'));
+      dayLabel('Закрито для онлайн-запису','סגור להזמנות'),'day-online-status '+(open?'open':'closed')));
     if(holiday)settings.append(node('p',holiday.name_he||'','muted'));
     if(day>=today){
       const buttons=node('div','','actions');
-      const toggle=node('button',open?t('close'):t('open'),open?'danger':'');
+      const toggle=node('button',open?t('close'):t('open'),'secondary day-date-toggle');
       toggle.type='button';
       toggle.onclick=()=>{
         if(!open&&!slots.length){showDayManagement(day,id,data,state,'hours');return;}
         if(open&&!confirm(t('confirmClose')))return;
         action(async()=>{await admin('close_date',{salon_id:id,date:day,closed:open});await loadCalendar();});
       };
-      const hours=node('button',dayLabel('Робочі години','שעות עבודה'),'secondary');
+      const hours=node('button',dayLabel('Робочі години','שעות עבודה'),'secondary day-work-hours');
       hours.type='button';
       hours.onclick=()=>showDayManagement(day,id,data,state,'hours');
-      const pause=node('button',dayLabel('Перерви','הפסקות'),'secondary');
+      const pause=node('button',dayLabel('Перерви','הפסקות'),'secondary day-breaks');
       pause.type='button';
       pause.onclick=()=>showDayManagement(day,id,data,state,'breaks');
       if(open&&services.length){
-        const add=node('button',dayLabel('Додати запис','הוספת תור'));
+        const add=node('button',dayLabel('Додати запис','הוספת תור'),'day-add-booking');
         add.type='button';
         add.onclick=()=>openManualBooking(day,id,services);
         buttons.append(add);
