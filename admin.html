@@ -152,10 +152,14 @@ label, button, .day-timeline-tick { font-weight: 600; }
   outline: 2px solid #173b67;
   outline-offset: 2px;
 }
-.month-grid button { background: #fff; border-color: #cbd7e5; }
-.month-grid button[aria-current="date"] { background: #edf4ff; border-color: #426a9e; font-weight: 800; }
-.month-grid button.selected { background: #dbeafe; outline-color: #244d85; outline-offset: -2px; }
-.month-grid .holiday { border-color: #b06d24; }
+.month-grid { padding: 6px; border-radius: 10px; background: #e1ebfa; }
+.month-grid > strong { padding-block: 4px; border-radius: 5px; background: #284f80; color: #fff; text-align: center; }
+.month-grid button { background: #e5e2fa; border-color: #a99bdb; }
+.month-grid button.day-open { background: #b8ecc9; border-color: #4b9971; }
+.month-grid button.day-closed { background: #ffccd0; border-color: #c86a72; }
+.month-grid button.holiday { background: #ffe39b; border-color: #b68424; }
+.month-grid button[aria-current="date"] { box-shadow: inset 0 -4px #24588e; font-weight: 800; }
+.month-grid button.selected { outline: 3px solid #244d85; outline-offset: -3px; }
 #vitaliaDayTitle { padding: 6px 10px; border-radius: 8px; background: #e6effc; color: #152e52; }
 #vitaliaToday { background: #173b67; border-color: #173b67; color: #fff; font-weight: 800; }
 .day-salon h3 { padding: 8px 12px; border-radius: 8px; color: #000; }
@@ -401,6 +405,7 @@ function drawCalendar(){
     const states=(calendarData.salons||[]).map(id=>calendarDayState(key,id));
     const items=calendarData.bookings.filter(booking=>booking.status==='confirmed'&&localDay(booking.starts_at)===key);
     const isOpen=states.some(state=>!state.closed&&state.slots.length);
+    const isClosed=!isOpen&&states.some(state=>state.closed);
     const holiday=states.find(state=>state.holiday)?.holiday;
     const button=node('button',String(date),key===selectedCalendarDay?'selected':'');
     button.type='button';
@@ -408,8 +413,10 @@ function drawCalendar(){
     if(key===today)button.setAttribute('aria-current','date');
     if(holiday){button.classList.add('holiday');button.title=holiday.name_he;}
     if(items.length)button.append(node('small',String(items.length)+' '+dayLabel('записів','תורים')));
-    if(isOpen)button.append(node('small',dayLabel('Відкрито','פתוח')));
-    else if(states.some(state=>state.closed))button.append(node('small',dayLabel('Закрито','סגור')));
+    if(isOpen||isClosed){
+      button.classList.add(isOpen?'day-open':'day-closed');
+      button.append(node('small',isOpen?dayLabel('Відкрито','פתוח'):dayLabel('Закрито','סגור')));
+    }
     button.onclick=()=>{selectedCalendarDay=key;drawCalendar();};
     root.append(button);
   }
