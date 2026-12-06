@@ -176,6 +176,9 @@ label, button, .day-timeline-tick { font-weight: 600; }
 .day-salon[data-salon-id="1"] .day-work-hours { background: #ffdce2; border-color: #b65c70; color: #000; }
 .day-salon[data-salon-id="2"] .day-work-hours { background: #dcefff; border-color: #5d97bd; color: #000; }
 .day-salon .day-breaks { background: #b91c1c; border-color: #991b1b; color: #fff; }
+.month-grid .month-salon-count { margin: 2px; padding: 1px 2px; border-radius: 4px; color: #000; line-height: 1.2; overflow-wrap: anywhere; }
+.month-grid .month-salon-count[data-salon-id="1"] { background: #ffdce2; }
+.month-grid .month-salon-count[data-salon-id="2"] { background: #dcefff; }
 </style>
 </head>
 <body>
@@ -416,7 +419,15 @@ function drawCalendar(){
     button.setAttribute('aria-pressed',String(key===selectedCalendarDay));
     if(key===today)button.setAttribute('aria-current','date');
     if(holiday){button.classList.add('holiday');button.title=holiday.name_he;}
-    if(items.length)button.append(node('small',String(items.length)+' '+dayLabel('записів','תורים')));
+    for(const salonId of calendarData.salons||[]){
+      const count=items.filter(booking=>Number(booking.salon_id)===salonId).length;
+      if(!count)continue;
+      const badge=node('small',String(count)+' '+dayLabel('записів','תורים'),'month-salon-count');
+      badge.dataset.salonId=String(salonId);
+      badge.title=salonName(salonId);
+      badge.setAttribute('aria-label',salonName(salonId)+' · '+badge.textContent);
+      button.append(badge);
+    }
     if(isOpen||isClosed){
       button.classList.add(isOpen?'day-open':'day-closed');
       button.append(node('small',isOpen?dayLabel('Відкрито','פתוח'):dayLabel('Закрито','סגור')));
