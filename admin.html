@@ -82,7 +82,7 @@ button.danger { background: #ffe1e3; color: #9b1425; border-color: #df8793; }
 .day-timeline-tick { color: #535d6e; }
 .day-timeline-tick.hour { color: #202736; }
 .day-timeline-zone { background: repeating-linear-gradient(135deg,#f6f7f9 0 7px,#dce1e9 7px 8px); }
-.day-timeline-zone.free { background: #edf6ff; }
+.day-timeline-zone.free { background: #b8eac5; }
 .day-timeline-zone.break { background: #dc2626; color: #fff; }
 .day-timeline-break-label { position: absolute; inset-inline-end: 0; z-index: 2; max-height: 100%; overflow: hidden; padding-inline: 5px; background: #b91c1c; color: #fff; font-size: .75rem; pointer-events: none; }
 .day-timeline-zone.other { background: repeating-linear-gradient(135deg,#e6e9ef 0 7px,#aab3c2 7px 8px); }
@@ -185,10 +185,9 @@ label, button, .day-timeline-tick { font-weight: 600; }
 #bookingSearchDialog { width: min(92vw, 600px); }
 #bookingSearchResults li { padding-block: 8px; border-bottom: 1px solid var(--border); }
 .month-time-markers { display: flex; flex-wrap: wrap; justify-content: center; gap: 3px; margin-top: 3px; }
-.month-time-marker { display: inline-grid; place-items: center; min-width: 17px; height: 17px; border-radius: 4px; color: #fff; font-weight: 800; }
-.month-time-marker.free { background: #fff; color: #157347; }
-.month-time-marker.break, .day-break-plus { background: #fff; color: #b91c1c; }
-.day-break-plus { display: inline-block; padding-inline: 3px; margin-inline-end: 4px; border-radius: 3px; font-weight: 800; }
+.month-time-marker { width: 17px; height: 5px; border-radius: 4px; }
+.month-time-marker.free { background: #157347; }
+.month-time-marker.break { background: #b91c1c; }
 </style>
 </head>
 <body>
@@ -462,7 +461,7 @@ function drawCalendar(){
       [breaksBySalon.some(items=>items.length),'break',dayLabel('Є перерва','יש הפסקה')],
     ]){
       if(!visible)continue;
-      const marker=node('span','+','month-time-marker '+kind);
+      const marker=node('span','','month-time-marker '+kind);
       marker.title=label;
       marker.setAttribute('role','img');
       marker.setAttribute('aria-label',label);
@@ -955,7 +954,7 @@ function renderTimeline(layout,day,salonId,services,today,currentMinute,breaks,m
 
     const canBook=services.length&&(day>today||(day===today&&tick>currentMinute));
     if(canBook&&layout.zones.some(z=>z.kind==='free'&&z.from<=tick&&z.to>=tick+30)){
-      const button=node('button','+','day-timeline-add');
+      const button=node('button','','day-timeline-add');
       button.type='button';
       button.setAttribute('aria-label',dayLabel('Додати запис на ','הוספת תור בשעה ')+clock);
       position(button,{from:tick,to:tick+30});
@@ -995,8 +994,7 @@ function renderTimeline(layout,day,salonId,services,today,currentMinute,breaks,m
     lane.append(card);
   }
   for(const item of breaks){
-    const label=node('button','','day-timeline-break-label break-move');
-    label.append(node('span','+','day-break-plus'),labels.break);
+    const label=node('button',labels.break,'day-timeline-break-label break-move');
     label.type='button';
     label.style.top=at(item.from);
     label.style.maxHeight=minute(item.to-item.from);
