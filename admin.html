@@ -186,8 +186,9 @@ label, button, .day-timeline-tick { font-weight: 600; }
 #bookingSearchResults li { padding-block: 8px; border-bottom: 1px solid var(--border); }
 .month-time-markers { display: flex; flex-wrap: wrap; justify-content: center; gap: 3px; margin-top: 3px; }
 .month-time-marker { display: inline-grid; place-items: center; min-width: 17px; height: 17px; border-radius: 4px; color: #fff; font-weight: 800; }
-.month-time-marker.free { background: #157347; }
-.month-time-marker.break { background: #b91c1c; }
+.month-time-marker.free { background: #fff; color: #157347; }
+.month-time-marker.break, .day-break-plus { background: #fff; color: #b91c1c; }
+.day-break-plus { display: inline-block; padding-inline: 3px; margin-inline-end: 4px; border-radius: 3px; font-weight: 800; }
 </style>
 </head>
 <body>
@@ -994,7 +995,8 @@ function renderTimeline(layout,day,salonId,services,today,currentMinute,breaks,m
     lane.append(card);
   }
   for(const item of breaks){
-    const label=node('button','+ '+labels.break,'day-timeline-break-label break-move');
+    const label=node('button','','day-timeline-break-label break-move');
+    label.append(node('span','+','day-break-plus'),labels.break);
     label.type='button';
     label.style.top=at(item.from);
     label.style.maxHeight=minute(item.to-item.from);
