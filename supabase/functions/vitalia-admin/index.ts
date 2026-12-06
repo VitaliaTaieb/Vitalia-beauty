@@ -77,6 +77,30 @@ Deno.serve(async (req) => {
       return reply({clients: data}, 200, origin);
     }
 
+    if (input.action === "search_bookings") {
+      const query = typeof input.query === "string" ? input.query.trim() : "";
+      const offset = input.offset ?? 0;
+      const phone = /^[+0-9().\s-]+$/.test(query);
+      const digits = query.replace(/\D/g, "").replace(/^(00972|972|0)(?=\d{8,9}$)/, "");
+      if (query.length > 120 || (phone ? digits.length < 3 : query.length < 2) ||
+          !Number.isSafeInteger(offset) || offset < 0) {
+        return reply({ error: "INVALID_CLIENT_SEARCH" }, 400, origin);
+      }
+      const pattern = phone ? digits.split("").join("%") : query.replace(/[\\%_]/g, "\\    if (input.action === 'create_booking'");
+      const [bookings, services] = await Promise.all([
+        db.from("appointments")
+          .select("id,salon_id,service_id,client_name,client_phone,starts_at,ends_at,treatment_ends_at,status")
+          .in("salon_id", [1, 2]).ilike(phone ? "client_phone" : "client_name", "%" + pattern + "%")
+          .order("starts_at", { ascending: false }).order("id").range(offset, offset + 49),
+        db.from("services").select("id,name"),
+      ]);
+      if (bookings.error || services.error) throw bookings.error || services.error;
+      const names = new Map((services.data || []).map(service => [service.id, service.name]));
+      return reply({
+        bookings: (bookings.data || []).map(booking => ({ ...booking, service_name: names.get(booking.service_id) })),
+      }, 200, origin);
+    }
+
     if (input.action === 'create_booking' || input.action === 'create_manual_bookings') {
       const batch = input.action === 'create_manual_bookings';
       const serviceId = input.service_id;
@@ -286,13 +310,16 @@ Deno.serve(async (req) => {
       return reply({ saved: true }, 200, origin);
     }
 
-    if (input.action === "add_break") {
+    if (input.action === "add_break" || input.action === "move_break") {
+      const moving = input.action === "move_break";
+      if (moving && (!Number.isSafeInteger(input.id) || input.id < 1)) return reply({ error: "INVALID_ID" }, 400, origin);
       if (!validDate(input.date) || !clock(input.start) || !clock(input.end) || input.end <= input.start) {
         return reply({ error: "INVALID_BREAK" }, 400, origin);
       }
       // A new break must not silently invalidate an already confirmed appointment.
-      const from = input.date + "T00:00:00+02:00";
-      const to = new Date(new Date(input.date + "T00:00:00+02:00").getTime() + 27*60*60*1000).toISOString();
+      const midnight = Date.parse(input.date + "T00:00:00Z");
+      const from = new Date(midnight - 4 * 3600000).toISOString();
+      const to = new Date(midnight + 24 * 3600000).toISOString();
       const { data: booked, error: bookingError } = await db.from("appointments")
         .select("starts_at,ends_at").eq("salon_id", salon).eq("status", "confirmed")
         .lt("starts_at", to).gt("ends_at", from);
@@ -309,14 +336,16 @@ Deno.serve(async (req) => {
       };
       if ((booked || []).some((x) => {
         const start = part(x.starts_at), end = part(x.ends_at);
-        return start.date === input.date && start.time < input.end &&
-          (end.date > input.date || end.time > input.start);
+        return start.date + "T" + start.time < input.date + "T" + input.end &&
+          end.date + "T" + end.time > input.date + "T" + input.start;
       })) return reply({ error: "BREAK_OVERLAPS_BOOKING" }, 409, origin);
-      const { data, error } = await db.from("schedule_breaks").insert({
-        salon_id: salon, work_date: input.date, start_time: input.start, end_time: input.end
-      }).select("id").single();
+      const values = { salon_id: salon, work_date: input.date, start_time: input.start, end_time: input.end };
+      const breaks = db.from("schedule_breaks");
+      const change = moving ? breaks.update(values).eq("salon_id", salon).eq("id", input.id) : breaks.insert(values);
+      const { data, error } = await change.select("id").maybeSingle();
       if (error) throw error;
-      return reply({ saved: true, id: data.id }, 201, origin);
+      if (!data) return reply({ error: "BREAK_NOT_FOUND" }, 404, origin);
+      return reply({ saved: true, id: data.id }, moving ? 200 : 201, origin);
     }
     if (input.action === "delete_break") {
       if (!Number.isSafeInteger(input.id) || input.id < 1) return reply({ error: "INVALID_ID" }, 400, origin);
