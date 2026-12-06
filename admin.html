@@ -180,6 +180,7 @@ label, button, .day-timeline-tick { font-weight: 600; }
 .month-grid .month-salon-count[data-salon-id="1"] { background: #ffdce2; }
 .month-grid .month-salon-count[data-salon-id="2"] { background: #dcefff; }
 
+.day-timeline-zone.break-move { width: 100%; border: 0; border-radius: 0; padding: 0; touch-action: pan-y; user-select: none; -webkit-touch-callout: none; }
 .day-timeline-break-label.break-move { pointer-events: auto; min-height: 0; height: 26px; padding: 0 7px; border: 0; color: #fff; touch-action: pan-y; user-select: none; -webkit-touch-callout: none; }
 #bookingSearchDialog { width: min(92vw, 600px); }
 #bookingSearchResults li { padding-block: 8px; border-bottom: 1px solid var(--border); }
@@ -894,6 +895,14 @@ function renderTimeline(layout,day,salonId,services,today,currentMinute,breaks,m
     block.title=labels[zone.kind]+' · '+dayTime(zone.from)+'–'+dayTime(zone.to);
     lane.append(block);
   }
+  for(const item of breaks){
+    const block=node('button','','day-timeline-zone break break-move');
+    block.type='button';
+    block.setAttribute('aria-label',dayLabel('Перенести перерву','העברת הפסקה')+' · '+dayTime(item.from)+'–'+dayTime(item.to));
+    position(block,item);
+    bindBreakPress(block,()=>moveBreak(item));
+    lane.append(block);
+  }
   for(const tick of layout.ticks){
     const emphasis=tick%60===0?' hour':'';
     const clock=dayTime(tick);
@@ -952,10 +961,30 @@ function renderTimeline(layout,day,salonId,services,today,currentMinute,breaks,m
     label.style.maxHeight=minute(item.to-item.from);
     label.title=dayLabel('Перенести перерву','העברת הפסקה')+' · '+dayTime(item.from)+'–'+dayTime(item.to);
     label.setAttribute('aria-label',label.title);
-    bindTimelinePress(label,()=>moveBreak(item),()=>moveBreak(item),1200);
+    bindBreakPress(label,()=>moveBreak(item));
     lane.append(label);
   }
   return timeline;
+}
+
+function bindBreakPress(button,open){
+  let timer;
+  let start;
+  function cancel(){
+    clearTimeout(timer);
+    start=null;
+  }
+  button.onpointerdown=event=>{
+    if(!event.isPrimary||event.button!==0)return;
+    start={x:event.clientX,y:event.clientY};
+    timer=setTimeout(open,700);
+  };
+  button.onpointermove=event=>{
+    if(start&&Math.hypot(event.clientX-start.x,event.clientY-start.y)>10)cancel();
+  };
+  button.onpointerup=button.onpointercancel=button.onpointerleave=cancel;
+  button.oncontextmenu=event=>event.preventDefault();
+  button.onclick=open;
 }
 
 function showDayManagement(day,id,data,state,mode,moving=null){
@@ -966,6 +995,8 @@ function showDayManagement(day,id,data,state,mode,moving=null){
     dialog.setAttribute('aria-labelledby','dayManagementTitle');
     document.body.append(dialog);
   }
+  if(moving&&dialog.open&&dialog.dataset.breakId===String(moving.id))return;
+  dialog.dataset.breakId=moving?String(moving.id):'';
   const breaks=mode==='breaks';
   const title=node('h2',moving?dayLabel('Перенести перерву','העברת הפסקה'):breaks?t('dailyBreak'):t('openHours'));
   title.id='dayManagementTitle';
@@ -1077,11 +1108,18 @@ function showDayManagement(day,id,data,state,mode,moving=null){
         save(()=>admin(breaks?'delete_break':'delete_slot',{salon_id:id,id:item.id}));
       }
     };
-    row.append(node('span',time(item.start_time)+'–'+time(item.end_time)),remove);
+    row.append(node('span',time(item.start_time)+'–'+time(item.end_time)));
+    if(breaks){
+      const move=node('button',dayLabel('Перенести','העברה'),'secondary');
+      move.type='button';
+      move.onclick=()=>showDayManagement(day,id,data,state,mode,item);
+      row.append(move);
+    }
+    row.append(remove);
     list.append(row);
   }
   dialog.replaceChildren(title,context,form,status,list);
-  dialog.showModal();
+  if(!dialog.open)dialog.showModal();
 }
 
 function salonName(id){return id===1?'Vitalia Beauty · כפר יונה':'Vitalia Taieb · נתניה';}
