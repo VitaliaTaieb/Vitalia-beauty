@@ -188,6 +188,7 @@ label, button, .day-timeline-tick { font-weight: 600; }
 .month-time-marker { width: 17px; height: 5px; border-radius: 4px; }
 .month-time-marker.free { background: #157347; }
 .month-time-marker.break { background: #b91c1c; }
+.calendar-closed-mark { display: inline-block; margin-inline-start: 3px; color: #b91c1c; font-size: 1.05em; font-weight: 900; }
 </style>
 </head>
 <body>
@@ -441,7 +442,15 @@ function drawCalendar(){
     button.type='button';
     button.setAttribute('aria-pressed',String(key===selectedCalendarDay));
     if(key===today)button.setAttribute('aria-current','date');
-    if(holiday){button.classList.add('holiday');button.title=holiday.name_he;}
+    if(holiday){
+      button.classList.add('holiday');
+      button.title=holiday.name_he;
+      if(isClosed){
+        const mark=node('span','×','calendar-closed-mark');
+        mark.setAttribute('aria-hidden','true');
+        button.append(mark);
+      }
+    }
     for(const salonId of calendarData.salons||[]){
       const count=items.filter(booking=>Number(booking.salon_id)===salonId).length;
       if(!count)continue;
