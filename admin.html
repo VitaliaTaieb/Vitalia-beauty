@@ -415,6 +415,8 @@ function drawCalendar(){
   const now=new Date();
   const today=localDay(now);
   const currentMinute=dayMins(dayClock(now));
+  const confirmed=(calendarData.allBookings||[]).filter(booking=>booking.status==='confirmed')
+    .map(booking=>({booking,start:localDay(booking.starts_at),end:localDay(booking.ends_at)}));
   const weekdays=lang==='he'?['א','ב','ג','ד','ה','ו','ש']:['Нд','Пн','Вт','Ср','Чт','Пт','Сб'];
   for(const weekday of weekdays)root.append(node('strong',weekday));
   for(let i=0;i<new Date(year,month-1,1).getDay();i++)root.append(node('span',''));
@@ -422,8 +424,8 @@ function drawCalendar(){
     const key=$('calendarMonth').value+'-'+String(date).padStart(2,'0');
     const salons=calendarData.salons||[];
     const states=salons.map(id=>calendarDayState(key,id));
-    const intervals=(calendarData.allBookings||[]).filter(booking=>booking.status==='confirmed')
-      .map(booking=>bookingInterval(booking,key)).filter(Boolean);
+    const intervals=confirmed.filter(item=>item.start<=key&&item.end>=key)
+      .map(item=>bookingInterval(item.booking,key)).filter(Boolean);
     const breaksBySalon=salons.map(id=>calendarBreaks(key,calendarData.schedules[id]));
     const hasFreeTime=key>=today&&salons.some((id,index)=>{
       const {closed,slots}=states[index];
@@ -431,7 +433,7 @@ function drawCalendar(){
       const layout=timelineLayout(slots.map(scheduleInterval),breaksBySalon[index],intervals,id,closed);
       return layout?.zones.some(zone=>zone.kind==='free'&&zone.to>Math.max(zone.from,key===today?currentMinute:0));
     });
-    const items=calendarData.bookings.filter(booking=>booking.status==='confirmed'&&localDay(booking.starts_at)===key);
+    const items=confirmed.filter(item=>item.start===key).map(item=>item.booking);
     const isOpen=states.some(state=>!state.closed&&state.slots.length);
     const isClosed=!isOpen&&states.some(state=>state.closed);
     const holiday=states.find(state=>state.holiday)?.holiday;
