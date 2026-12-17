@@ -80,8 +80,12 @@ Deno.serve(async (req) => {
     if (input.action === "search_bookings") {
       const query = typeof input.query === "string" ? input.query.trim() : "";
       const offset = input.offset ?? 0;
-      const phone = /^[+0-9().\s-]+$/.test(query);
-      const digits = query.replace(/\D/g, "").replace(/^(00972|972|0)(?=\d{8,9}$)/, "");
+      // Copied phone numbers can include Unicode dashes and direction marks.
+      const phoneQuery = query.normalize("NFKC")
+        .replace(/[\p{Dash_Punctuation}\u2212]/gu, "-")
+        .replace(/[\u061C\u200B-\u200F\u202A-\u202E\u2060\u2066-\u2069]/g, "");
+      const phone = /^[+0-9().\s-]+$/.test(phoneQuery);
+      const digits = phoneQuery.replace(/\D/g, "").replace(/^(00972|972|0)(?=\d{8,9}$)/, "");
       if (query.length > 120 || (phone ? digits.length < 3 : query.length < 2) ||
           !Number.isSafeInteger(offset) || offset < 0) {
         return reply({ error: "INVALID_CLIENT_SEARCH" }, 400, origin);
