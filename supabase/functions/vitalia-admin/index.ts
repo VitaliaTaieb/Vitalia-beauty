@@ -86,7 +86,7 @@ Deno.serve(async (req) => {
           !Number.isSafeInteger(offset) || offset < 0) {
         return reply({ error: "INVALID_CLIENT_SEARCH" }, 400, origin);
       }
-      const pattern = phone ? digits.split("").join("%") : query.replace(/[\\%_]/g, "\\    if (input.action === 'create_booking'");
+      const pattern = phone ? digits.split("").join("%") : query.replace(/[\\%_]/g, (character) => "\\" + character);
       const [bookings, services] = await Promise.all([
         db.from("appointments")
           .select("id,salon_id,service_id,client_name,client_phone,starts_at,ends_at,treatment_ends_at,status")
