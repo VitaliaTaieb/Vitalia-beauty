@@ -90,19 +90,13 @@ Deno.serve(async (req) => {
           !Number.isSafeInteger(offset) || offset < 0) {
         return reply({ error: "INVALID_CLIENT_SEARCH" }, 400, origin);
       }
-      const pattern = phone ? digits.split("").join("%") : query.replace(/[\\%_]/g, (character) => "\\" + character);
-      const [bookings, services] = await Promise.all([
-        db.from("appointments")
-          .select("id,salon_id,service_id,client_name,client_phone,starts_at,ends_at,treatment_ends_at,status")
-          .in("salon_id", [1, 2]).ilike(phone ? "client_phone" : "client_name", "%" + pattern + "%")
-          .order("starts_at", { ascending: false }).order("id").range(offset, offset + 49),
-        db.from("services").select("id,name"),
-      ]);
-      if (bookings.error || services.error) throw bookings.error || services.error;
-      const names = new Map((services.data || []).map(service => [service.id, service.name]));
-      return reply({
-        bookings: (bookings.data || []).map(booking => ({ ...booking, service_name: names.get(booking.service_id) })),
-      }, 200, origin);
+      const { data, error } = await db.rpc("vitalia_search_bookings", {
+        search_text: phone ? digits : query,
+        search_phone: phone,
+        result_offset: offset,
+      });
+      if (error) throw error;
+      return reply({ bookings: data || [] }, 200, origin);
     }
 
     if (input.action === 'create_booking' || input.action === 'create_manual_bookings') {
