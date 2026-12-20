@@ -189,6 +189,10 @@ label, button, .day-timeline-tick { font-weight: 600; }
 .month-time-marker.free { background: #157347; }
 .month-time-marker.break { background: #b91c1c; }
 .calendar-closed-mark { display: inline-block; margin-inline-start: 3px; color: #b91c1c; font-size: 1.05em; font-weight: 900; }
+#manualForm .grid > div { min-width:0 }
+#manualForm select, #manualForm input:not([type=checkbox]), #dayMoveForm input:not([type=checkbox]) { width:100%; min-width:0; max-width:100%; font-size:16px }
+#manualForm .manual-service-matches button { white-space:normal; overflow-wrap:anywhere; height:auto }
+@media(max-width:600px){#manualForm .grid {grid-template-columns:minmax(0,1fr)}}
 </style>
 </head>
 <body>
@@ -495,6 +499,12 @@ const manualDialog = $('manualBooking');
 const manualForm = $('manualForm');
 let manualSelection, manualPending, manualSaving = false;
 
+function cleanBookingText(value){
+  return String(value??'').normalize('NFKC').replace(/[\u061c\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069]/gi,'').replace(/[\u2010-\u2015\u2212]/g,'-').replace(/\s+/g,' ').trim();
+}
+function serviceLetters(value){
+  return cleanBookingText(value).toLowerCase().replace(/[\u0591-\u05bd\u05bf\u05c1\u05c2\u05c7'’׳״"]/g,'').replace(/[-+\/]+/g,' ').trim();
+}
 function setupManualServicePicker(services) {
   const chosen = $('manualChosenServices');
   chosen.replaceChildren();
@@ -543,10 +553,10 @@ function setupManualServicePicker(services) {
   search.oninput = () => {
     select.value = '';
     matches.replaceChildren();
-    const query = search.value.trim().toLocaleLowerCase();
+    const query = serviceLetters(search.value);
     matches.hidden = !query;
     if (!query) return;
-    const matchingServices = services.filter(service => service.name.toLocaleLowerCase().includes(query));
+    const matchingServices = services.filter(service => query.split(/\s+/).every(part=>serviceLetters(service.name).includes(part)));
     for (const service of matchingServices) {
       const result = node('button', service.name, 'secondary');
       result.type = 'button';
@@ -585,7 +595,8 @@ function clearManualClientMatches() {
 
 function searchManualBookingClients(input, field) {
   clearManualClientMatches();
-  const query = input.value.trim();
+  const query = cleanBookingText(input.value);
+  if(matchMedia('(max-width:600px)').matches) input.parentElement.after(manualClientMatches);
   if (field === 'phone' ? query.replace(/\D/g, '').length < 3 : query.length < 2) return;
   const revision = manualClientSearchRevision;
   manualClientSearchTimer = setTimeout(async () => {
@@ -674,7 +685,7 @@ manualForm.addEventListener('submit', async event => {
   const details = {
     salon_id: salonId, starts_at: new Date(stamp).toISOString(),
     ...(batch ? {service_ids: services.map(service => Number(service.id))} : {service_id: Number(services[0].id)}),
-    client_name: $('manualName').value.trim(), client_phone: $('manualPhone').value.trim(),
+    client_name: $('manualName').value.trim(), client_phone: cleanBookingText($('manualPhone').value),
     allow_overlap: $('manualAllowOverlap').checked,
   };
   const signature = JSON.stringify(details);
@@ -707,6 +718,7 @@ manualForm.addEventListener('submit', async event => {
   } catch (error) {
     const errors = {
       BOOKING_OVERLAP: ['Час зайнятий. Для ручного запису можна дозволити накладку.', 'השעה תפוסה. אפשר לאשר חפיפה לתור ידני.'],
+      TRAVEL_BUFFER: ['Між салонами потрібно 40 хвилин на дорогу.', 'נדרשות 40 דקות נסיעה בין הסניפים.'],
       DURING_BREAK: ['Запис перетинається з перервою.', 'התור חופף להפסקה.'],
       INVALID_BOOKING_DATA: ['Перевірте ім’я, телефон і час.', 'בדקי את השם, הטלפון והשעה.'],
       INVALID_BOOKING_TIME: ['Оберіть дійсний майбутній час.', 'בחרי שעה עתידית תקינה.'],
@@ -729,6 +741,7 @@ manualForm.addEventListener('submit', async event => {
 
 function bookingLocalTimestamp(day,clock){
   if(!day||!clock)return;
+  clock=clock.replace(/^(\d\d:\d\d):00(?:\.0+)?$/,'$1');
   return ['+02:00','+03:00'].map(offset=>day+'T'+clock+':00'+offset)
     .find(candidate=>Number.isFinite(Date.parse(candidate))&&localDay(candidate)===day&&dayClock(candidate)===clock);
 }
@@ -1360,7 +1373,7 @@ function showBookingSearch(){
   }
   form.onsubmit=event=>{
     event.preventDefault();
-    query=input.value.trim();
+    query=cleanBookingText(input.value);
     const phone=/^[+0-9().\s-]+$/.test(query);
     offset=0;
     results.replaceChildren();
@@ -1445,6 +1458,8 @@ function showMoveBooking(booking){
     }catch(error){
       const errors={
         BOOKING_OVERLAP:dayLabel('Час зайнятий. Щоб перенести запис, дозвольте накладку.','השעה תפוסה. כדי להעביר את התור, אשרי חפיפה.'),
+        TRAVEL_BUFFER:dayLabel('Між салонами потрібно 40 хвилин на дорогу.', 'נדרשות 40 דקות נסיעה בין הסניפים.'),
+        SLOT_UNAVAILABLE:dayLabel('Дата закрита або час поза робочими годинами.', 'התאריך סגור או השעה מחוץ לשעות העבודה.'),
         DURING_BREAK:dayLabel('Запис перетинається з перервою. Щоб перенести його, дозвольте накладку.','התור חופף להפסקה. כדי להעביר אותו, אשרי חפיפה.'),
         SALON_CLOSED:dayLabel('Салон зачинено на цю дату.','הסניף סגור בתאריך זה.'),
       };
