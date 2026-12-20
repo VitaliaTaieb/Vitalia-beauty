@@ -193,6 +193,11 @@ label, button, .day-timeline-tick { font-weight: 600; }
 #manualForm select, #manualForm input:not([type=checkbox]), #dayMoveForm input:not([type=checkbox]) { width:100%; min-width:0; max-width:100%; font-size:16px }
 #manualForm .manual-service-matches button { white-space:normal; overflow-wrap:anywhere; height:auto }
 @media(max-width:600px){#manualForm .grid {grid-template-columns:minmax(0,1fr)}}
+#vacationButton,#vacationSave,.day-online-status.vacation {background:#ffda45;color:#171300;border:1px solid #d8ab05;font-weight:800}
+#vacationForm {display:grid;gap:12px}
+#vacationForm input,#vacationForm select {display:block;width:100%;min-width:0;font-size:16px}
+#vacationForm label {min-width:0}
+#adminCalendar .vacation-tag {background:#ffda45;color:#171300;white-space:normal;overflow-wrap:anywhere;border-radius:5px}
 </style>
 </head>
 <body>
@@ -411,7 +416,7 @@ function calendarDayState(day,id){
   const override=(data.overrides||[]).find(item=>item.override_date===day);
   const slots=(calendarData.slots||[]).filter(item=>Number(item.salon_id)===id&&item.work_date===day);
   const closed=override?.is_closed===true||Boolean(holiday&&override?.is_closed!==false);
-  return {closed,holiday,slots};
+  return {closed,holiday,slots,vacation:closed&&override?.note==='Vacation'};
 }
 function drawCalendar(){
   const root=$('adminCalendar');
@@ -466,7 +471,8 @@ function drawCalendar(){
     }
     if(isOpen||isClosed){
       button.classList.add(isOpen?'day-open':'day-closed');
-      button.append(node('small',isOpen?dayLabel('Відкрито','פתוח'):dayLabel('Закрито','סגור')));
+      if(states.length&&states.every(s=>s.vacation))button.append(node('small',dayLabel('Відпустка','חופשה'),'vacation-tag'));
+      else button.append(node('small',isOpen?dayLabel('Відкрито','פתוח'):dayLabel('Закрито','סגור')));
     }
     const marks=node('span','','month-time-markers');
     for(const [visible,kind,label] of [
@@ -788,6 +794,11 @@ function createDayView(){
   search.type='button';
   search.onclick=showBookingSearch;
   controls.append(search);
+  const vacation=node('button','');
+  vacation.id='vacationButton';
+  vacation.type='button';
+  vacation.onclick=showVacation;
+  controls.append(vacation);
   header.append(title,clock,controls);panel.append(header);
   const schedule=node('div','','');schedule.id='vitaliaDaySchedule';panel.append(schedule);
   $('adminCalendar').insertAdjacentElement('afterend',panel);
@@ -1189,6 +1200,7 @@ function renderDaySchedule(){
   const day=selectedCalendarDay;
   const schedule=$('vitaliaDaySchedule');
   schedule.replaceChildren();
+  $('vacationButton').textContent=dayLabel('Відпустка','חופשה');
   $('calendarBookingSearch').textContent=dayLabel('Пошук бронювань','חיפוש תורים');
   $('vitaliaDayTitle').textContent=new Date(day+'T12:00:00Z').toLocaleDateString(lang==='he'?'he-IL':'uk-UA',{day:'numeric',month:'long',year:'numeric',weekday:'long'});
   const appointments=(calendarData.allBookings||[]).filter(b=>b.status==='confirmed')
@@ -1210,7 +1222,8 @@ function renderDaySchedule(){
     const breaks=calendarBreaks(day,data);
     const services=selectableServices(data,id);
     const open=!closed&&slots.length>0;
-    settings.append(node('p',open?dayLabel('Відкрито для онлайн-запису','פתוח להזמנות'):
+    if(state.vacation)settings.append(node('p',dayLabel('Відпустка · онлайн-запис закрито','חופשה · סגור להזמנות אונליין'),'day-online-status vacation'));
+    else settings.append(node('p',open?dayLabel('Відкрито для онлайн-запису','פתוח להזמנות'):
       dayLabel('Закрито для онлайн-запису','סגור להזמנות'),'day-online-status '+(open?'open':'closed')));
     if(holiday)settings.append(node('p',holiday.name_he||'','muted'));
     if(day>=today){
@@ -1311,6 +1324,57 @@ function bindTimelinePress(card,onHold,onClick,delay){
     if(suppressClick&&e.detail){suppressClick=false;return;}
     onClick();
   };
+}
+
+function showVacation(){
+  const dialog=node('dialog','','day-timeline-dialog');
+  const form=node('form','');
+  form.id='vacationForm';
+  const title=node('h2',dayLabel('Відпустка','חופשה'));
+  const scope=$('calendarFilter').cloneNode(true);
+  scope.removeAttribute('id');
+  scope.value=$('calendarFilter').value;
+  const today=localDay(new Date());
+  const day=selectedCalendarDay>=today?selectedCalendarDay:today;
+  const from=node('input',''),to=node('input','');
+  for(const field of [from,to]){
+    field.type='date';field.required=true;field.min=today;field.value=day;
+  }
+  to.min=day;
+  from.onchange=()=>{to.min=from.value||today;if(to.value<from.value)to.value=from.value;};
+  for(const [caption,field] of [[dayLabel('Салон','סניף'),scope],[dayLabel('З','מתאריך'),from],[dayLabel('До включно','עד וכולל'),to]]){
+    const label=node('label',caption);
+    label.append(field);form.append(label);
+  }
+  const note=node('p',dayLabel('Онлайн-запис буде закрито. Усі наявні записи залишаться.','הזמנות אונליין ייסגרו. התורים הקיימים יישמרו.'));
+  const status=node('div','','error');status.setAttribute('role','alert');
+  const save=node('button',dayLabel('Застосувати відпустку','שמירת חופשה'));
+  save.id='vacationSave';save.type='submit';
+  const close=node('button',dayLabel('Закрити','סגירה'),'secondary');
+  close.type='button';close.onclick=()=>dialog.close();
+  form.append(note,status,save,close);
+  dialog.append(title,form);document.body.append(dialog);
+  dialog.onclose=()=>dialog.remove();
+  dialog.oncancel=e=>{if(close.disabled)e.preventDefault();};
+  form.onsubmit=async e=>{
+    e.preventDefault();
+    if(save.disabled)return;
+    const payload={from:from.value,to:to.value,scope:Number(scope.value)};
+    if(Date.parse(payload.to)-Date.parse(payload.from)>365*86400000){
+      status.textContent=dayLabel('Оберіть до 366 днів за раз.','ניתן לבחור עד 366 ימים בכל פעם.');return;
+    }
+    for(const field of form.elements)field.disabled=true;
+    try{await admin('vacation',payload);}
+    catch(err){
+      for(const field of form.elements)field.disabled=false;
+      status.textContent=dayLabel('Не вдалося підтвердити відпустку. ','לא ניתן לאשר את החופשה. ')+err.message;
+      return;
+    }
+    dialog.close();
+    try{await loadCalendar();msg(dayLabel('Відпустку збережено.','החופשה נשמרה.'));}
+    catch{msg(dayLabel('Відпустку збережено. Оновіть календар.','החופשה נשמרה. יש לרענן את היומן.'),true);}
+  };
+  dialog.showModal();
 }
 
 function showBookingSearch(){
