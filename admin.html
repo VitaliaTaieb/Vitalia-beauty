@@ -1228,7 +1228,7 @@ function renderDaySchedule(){
       const pause=node('button',dayLabel('Перерви','הפסקות'),'secondary day-breaks');
       pause.type='button';
       pause.onclick=()=>showDayManagement(day,id,data,state,'breaks');
-      if(open&&services.length){
+      if((open||(closed&&!holiday&&slots.length))&&services.length){
         const add=node('button',dayLabel('Додати запис','הוספת תור'),'day-add-booking');
         add.type='button';
         add.onclick=()=>openManualBooking(day,id,services);
