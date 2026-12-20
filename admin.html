@@ -198,6 +198,13 @@ label, button, .day-timeline-tick { font-weight: 600; }
 #vacationForm input,#vacationForm select {display:block;width:100%;min-width:0;font-size:16px}
 #vacationForm label {min-width:0}
 #adminCalendar .vacation-tag {background:#ffda45;color:#171300;white-space:normal;overflow-wrap:anywhere;border-radius:5px}
+#vitaliaDayView {width:min(98vw,980px);max-width:98vw;max-height:94vh;max-height:94dvh;margin:auto;padding:0 10px 12px;overscroll-behavior:contain}
+#dayViewHeading {display:flex;align-items:center;justify-content:space-between;gap:8px;position:sticky;top:0;background:#fff;z-index:20;padding:10px 0;border-bottom:1px solid var(--border)}
+#dayViewHeading h2 {font-size:clamp(17px,4vw,22px);margin:0}
+#dayViewClose {width:auto;flex:none;min-height:44px}
+#dayViewTools {margin:10px 0}
+#monthVacation {background:#ffda45;color:#171300;border:1px solid #d8ab05;font-weight:800}
+body:has(#vitaliaDayView[open]) {overflow:hidden}
 </style>
 </head>
 <body>
@@ -487,7 +494,7 @@ function drawCalendar(){
       marks.append(marker);
     }
     if(marks.childElementCount)button.append(marks);
-    button.onclick=()=>{selectedCalendarDay=key;drawCalendar();};
+    button.onclick=()=>{selectedCalendarDay=key;drawCalendar();openDayView();};
     root.append(button);
   }
 }
@@ -754,6 +761,7 @@ function bookingLocalTimestamp(day,clock){
 
 function goToCalendarDay(day){
   selectedCalendarDay=day;
+  $('vitaliaDayView').scrollTop=0;
   const month=day.slice(0,7);
   const monthInput=$('calendarMonth');
   if(monthInput.value===month){
@@ -764,11 +772,31 @@ function goToCalendarDay(day){
   loadCalendar().catch(error=>msg(error.message,true));
 }
 
+function openDayView(){
+  const panel=$('vitaliaDayView');
+  if(!panel.open)panel.showModal();
+  panel.scrollTop=0;
+}
 function createDayView(){
   let panel=$('vitaliaDayView');
   if(panel)return panel;
-  panel=document.createElement('section');panel.id='vitaliaDayView';
-  panel.style.cssText='margin:14px 0;padding:10px;border:1px solid var(--border);border-radius:14px;background:var(--panel)';
+  panel=node('dialog','','day-timeline-dialog');
+  panel.id='vitaliaDayView';
+  panel.setAttribute('aria-labelledby','vitaliaDayTitle');
+  const heading=node('div','');
+  heading.id='dayViewHeading';
+  const close=node('button','','secondary');
+  close.id='dayViewClose';close.type='button';
+  close.onclick=()=>panel.close();
+  panel.onclose=()=>$('adminCalendar').querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
+  const shortcuts=node('div','','actions');
+  shortcuts.id='dayViewTools';
+  for(const [id,handler] of [['monthSearch',showBookingSearch],['monthVacation',showVacation]]){
+    const shortcut=node('button','','secondary');
+    shortcut.id=id;shortcut.type='button';shortcut.onclick=handler;
+    shortcuts.append(shortcut);
+  }
+  $('adminCalendar').before(shortcuts);
   const header=document.createElement('div');header.style.cssText='display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap';
   const title=document.createElement('h2');title.id='vitaliaDayTitle';title.style.margin='0';
   const controls=document.createElement('div');controls.className='actions';
@@ -799,7 +827,7 @@ function createDayView(){
   vacation.type='button';
   vacation.onclick=showVacation;
   controls.append(vacation);
-  header.append(title,clock,controls);panel.append(header);
+  heading.append(title,close);header.append(clock,controls);panel.append(heading,header);
   const schedule=node('div','','');schedule.id='vitaliaDaySchedule';panel.append(schedule);
   $('adminCalendar').insertAdjacentElement('afterend',panel);
   return panel;
@@ -1200,7 +1228,9 @@ function renderDaySchedule(){
   const day=selectedCalendarDay;
   const schedule=$('vitaliaDaySchedule');
   schedule.replaceChildren();
-  $('vacationButton').textContent=dayLabel('Відпустка','חופשה');
+  $('dayViewClose').textContent=dayLabel('Закрити','סגירה');
+  $('monthSearch').textContent=dayLabel('Пошук бронювань','חיפוש תורים');
+  $('monthVacation').textContent=$('vacationButton').textContent=dayLabel('Відпустка','חופשה');
   $('calendarBookingSearch').textContent=dayLabel('Пошук бронювань','חיפוש תורים');
   $('vitaliaDayTitle').textContent=new Date(day+'T12:00:00Z').toLocaleDateString(lang==='he'?'he-IL':'uk-UA',{day:'numeric',month:'long',year:'numeric',weekday:'long'});
   const appointments=(calendarData.allBookings||[]).filter(b=>b.status==='confirmed')
@@ -1268,7 +1298,6 @@ drawCalendar=function(){
   const details=$('dayTimelineDetails');
   if(details?.open)details.close();
   originalDrawCalendar();createDayView();renderDaySchedule();updateCalendarClock();
-  $('adminCalendar').querySelectorAll('button').forEach(button=>button.addEventListener('click',()=>{$('vitaliaDayView').scrollIntoView({behavior:'smooth',block:'start'});}));
 }
 
 function updateCalendarClock(){
