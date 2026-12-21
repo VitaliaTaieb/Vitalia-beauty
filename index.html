@@ -14,14 +14,18 @@
 #booking #salonName{margin:0 0 14px;text-align:center;font-size:13px}
 #serviceMatches:not([hidden]){display:grid;gap:6px;max-height:190px;overflow:auto}
 #serviceMatches button{text-align:right;background:#f3e9ff;color:#552096;border-color:#ac78ea}
+.city,.brand{display:block;text-align:center;line-height:1.25;color:var(--gold)}
+.city{font-size:clamp(28px,7vw,36px);font-weight:800}
+.city::before,.city::after{content:"✦";color:#ff384b;font-size:.72em;margin-inline:.45em;vertical-align:middle}
+.brand{margin-top:4px;font-size:17px;font-weight:500}
 </style>
 <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
 </head>
 <body>
 <header><h1>VITALIA <span class="gold">BEAUTY</span></h1><p class="subtitle">יופי שמתחיל בך</p></header>
 <main>
-<section class="card"><h2>Vitalia Beauty — כפר יונה</h2><p id="address1">נחל דלתון 34</p><button type="button" onclick="openBooking(1)">לקביעת תור</button></section>
-<section class="card"><h2>Vitalia Taieb — נתניה</h2><p id="address2">אמנון ותמר 6</p><button type="button" onclick="openBooking(2)">לקביעת תור</button></section>
+<section class="card"><h2 id="branch2"><span class="city">נתניה</span><span class="brand" dir="ltr">Vitalia Taieb</span></h2><p id="address2">אמנון ותמר 6</p><button type="button" onclick="openBooking(2)">לקביעת תור</button></section>
+<section class="card"><h2 id="branch1"><span class="city">כפר יונה</span><span class="brand" dir="ltr">Vitalia Beauty</span></h2><p id="address1">נחל דלתון 34</p><button type="button" onclick="openBooking(1)">לקביעת תור</button></section>
 <section class="card"><h2>התורים שלי</h2><p>תורים שקבעת באתר מופיעים כאן אוטומטית באותו דפדפן.</p><div id="myBookings" role="status"></div><details><summary>איתור תור ממכשיר אחר</summary><form id="lookupForm"><label for="lookupToken">קוד אישי</label><input id="lookupToken" dir="ltr" required pattern="[a-f0-9]{64}" style="width:100%;padding:12px"><button type="submit">הצגת התור</button></form></details></section><p><a href="admin.html" style="color:var(--gold)">כניסת מנהלת</a></p></main>
 <dialog id="booking" aria-labelledby="bookingHeading" dir="rtl">
 <div class="booking-brand" aria-hidden="true">VT</div>
@@ -113,7 +117,7 @@ window.openBooking=async function(salonId){
    if (typeof contact?.name === 'string' && contact.name.length <= 100) document.getElementById('clientName').value = contact.name;
    if (typeof contact?.phone === 'string' && contact.phone.length <= 30) document.getElementById('clientPhone').value = contact.phone;
  } catch {}
- document.getElementById('salonName').textContent=salons[salonId];
+ document.getElementById('salonName').replaceChildren(...Array.from(document.getElementById('branch'+salonId).children, el=>el.cloneNode(true)));
  serviceSelect.innerHTML='<option value="">טוען טיפולים…</option>';serviceSelect.disabled=true;serviceSearch.disabled=true;serviceMatches.hidden=true;serviceMatches.replaceChildren();dateInput.disabled=true;
  timeSelect.innerHTML='<option value="">בחרי תאריך וטיפול תחילה</option>';timeSelect.disabled=true;
  calendar.hidden=true;setStatus('טוען פרטים…');dialog.showModal();refreshButton();renderTurnstile();
