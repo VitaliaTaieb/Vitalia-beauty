@@ -205,6 +205,12 @@ label, button, .day-timeline-tick { font-weight: 600; }
 #dayViewTools {margin:10px 0}
 #monthVacation {background:#ffda45;color:#171300;border:1px solid #d8ab05;font-weight:800}
 body:has(#vitaliaDayView[open]) {overflow:hidden}
+
+.salon-tabs button{padding-inline:5px;flex-basis:150px}
+.salon-city,.salon-brand{display:block;text-align:center;line-height:1.3}
+.salon-city{font-size:clamp(16px,4.4vw,21px);font-weight:850;white-space:nowrap}
+.salon-city::before,.salon-city::after{content:"✦";color:#d31230;margin-inline:0.22em}
+.salon-brand{font-size:14px;font-weight:550;margin-top:3px}
 </style>
 </head>
 <body>
@@ -220,7 +226,7 @@ body:has(#vitaliaDayView[open]) {overflow:hidden}
 <div class="actions"><div><h1 data-t="schedule">Керування графіком</h1><p class="muted" data-t="flexible">Відкривайте будь-які дати для кожного салону. Запис у двох салонах не повинен перетинатися.</p></div><button id="refresh" class="secondary" data-t="refresh">Оновити</button></div>
 <section class="card" id="calendarCard"><div class="grid"><div><label id="calendarLabel" for="calendarMonth" data-t="calendarTitle">Календар</label><input id="calendarMonth" type="month"></div><div><label for="calendarFilter" data-t="salonLabel">Салон</label><select id="calendarFilter"><option value="0" data-t="bothSalons">Обидва салони</option><option value="1">Vitalia Beauty</option><option value="2">Vitalia Taieb</option></select></div></div><div id="adminCalendar" class="month-grid"></div></section>
 <details class="card"><summary data-t="serviceSettings">Керування послугами</summary>
-<div class="card"><div class="tabs"><button type="button" id="salon1" class="tabselected">Vitalia Beauty · כפר יונה</button><button type="button" id="salon2" class="secondary">Vitalia Taieb · נתניה</button></div></div>
+<div class="card"><div class="tabs salon-tabs"><button type="button" id="salon2" class="secondary"><span class="salon-city" data-t="city2">НЕТАНІЯ</span><span class="salon-brand" dir="ltr">Vitalia Taieb</span></button><button type="button" id="salon1" class="tabselected"><span class="salon-city" data-t="city1">КФАР-ЙОНА</span><span class="salon-brand" dir="ltr">Vitalia Beauty</span></button></div></div>
 <div class="twocol">
 <section class="card"><h2 data-t="serviceBreak">Пауза після процедури</h2>
 <form id="serviceBreakForm"><div class="grid">
@@ -264,6 +270,8 @@ Object.assign(dict.uk,{serviceEditor:'Прайс обраного салону',
 Object.assign(dict.he,{serviceEditor:'מחירון הסניף הנבחר',serviceHint:'שמות הטיפולים ללקוחות בעברית. השינויים יחולו על הזמנות חדשות; זמני תורים קיימים נשמרים.',serviceName:'שם הטיפול בעברית',servicePrice:'מחיר (₪)',serviceDuration:'משך הטיפול (דקות)',saveService:'שמירת טיפול',newService:'＋ טיפול חדש',confirmService:'לשמור את השינויים במחירון הסניף הנבחר?'});
 Object.assign(dict.uk,{serviceSettings:'Керування послугами',calendarTitle:'Календар',bothSalons:'Обидва салони',salonLabel:'Салон',today:'Сьогодні'});
 Object.assign(dict.he,{serviceSettings:'ניהול טיפולים',calendarTitle:'יומן',bothSalons:'שני הסניפים',salonLabel:'סניף',today:'היום'});
+Object.assign(dict.uk,{city1:'КФАР-ЙОНА',city2:'НЕТАНІЯ'});
+Object.assign(dict.he,{city1:'כפר יונה',city2:'נתניה'});
 let lang=localStorage.getItem('vitalia_lang')||'uk',salon=1,accessToken=null,refreshToken=null,expiresAt=0,refreshing=null;
 const t=k=>dict[lang][k]||k;
 function translate(){document.documentElement.lang=lang;document.documentElement.dir=lang==='he'?'rtl':'ltr';document.querySelectorAll('[data-t]').forEach(e=>e.textContent=t(e.dataset.t));}
@@ -1237,13 +1245,18 @@ function renderDaySchedule(){
     .map(b=>bookingInterval(b,day)).filter(Boolean);
   const today=localDay(new Date().toISOString());
   const currentMinute=dayMins(dayClock(new Date()));
-  for(const id of calendarData.salons||[]){
+  for(const id of [...(calendarData.salons||[])].sort((a,b)=>b-a)){
     const data=calendarData.schedules[id];
     const area=node('section','','day-salon');
     area.dataset.salonId=String(id);
-    const heading=node('h3',salonName(id));
+    const heading=node('h3','');
+    const city=node('span',t('city'+id),'salon-city');
+    city.dataset.t='city'+id;
+    const brand=node('span',Number(id)===1?'Vitalia Beauty':'Vitalia Taieb','salon-brand');
+    brand.dir='ltr';
+    heading.append(city,brand);
     heading.id='daySalonTitle'+id;
-    heading.dir='auto';
+    heading.dir=lang==='he'?'rtl':'ltr';
     area.setAttribute('aria-labelledby',heading.id);
     const settings=node('div','','day-controls');
     const state=calendarDayState(day,id);
