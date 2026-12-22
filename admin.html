@@ -211,6 +211,11 @@ body:has(#vitaliaDayView[open]) {overflow:hidden}
 .salon-city{font-size:clamp(16px,4.4vw,21px);font-weight:850;white-space:nowrap}
 .salon-city::before,.salon-city::after{content:"✦";color:#d31230;margin-inline:0.22em}
 .salon-brand{font-size:14px;font-weight:550;margin-top:3px}
+#quickHours{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;direction:ltr;margin:6px 0}
+#quickHours button{padding:0;min-height:38px;background:#eef3fa;color:#172134;border:1px solid #b5c2d1}
+#quickHours button[aria-pressed=true]{background:#173d70;color:white}
+#quickFields select,#quickFields input{width:100%;min-width:0;font-size:16px}
+#quickFields label{display:block;margin:5px 0;color:#172134}
 </style>
 </head>
 <body>
@@ -243,6 +248,11 @@ body:has(#vitaliaDayView[open]) {overflow:hidden}
 <dialog id="manualBooking" aria-labelledby="manualTitle" style="width:min(92vw,530px);max-height:90vh;overflow:auto;border:1px solid #a0aabc;border-radius:14px;padding:20px">
 <h2 id="manualTitle"></h2><p id="manualContext"></p>
 <form id="manualForm">
+<div id="quickFields" hidden>
+<label for="quickSalon" id="quickSalonLabel"></label><select id="quickSalon"></select>
+<label for="quickDate" id="quickDateLabel"></label><input type="date" id="quickDate">
+<div id="quickHours"></div>
+</div>
 <div class="grid">
 <div>
 <label for="manualServiceSearch" id="manualServiceSearchLabel"></label>
@@ -622,7 +632,7 @@ function searchManualBookingClients(input, field) {
   const revision = manualClientSearchRevision;
   manualClientSearchTimer = setTimeout(async () => {
     const current = () => revision === manualClientSearchRevision && manualDialog.open && !manualSaving;
-    if (!current()) return;
+    if (!current() || !manualSelection.salonId) return;
     try {
       const {clients} = await admin('search_booking_clients', {query, field, salon_id: manualSelection.salonId});
       if (!current()) return;
@@ -661,7 +671,57 @@ $('manualName').oninput = event => searchManualBookingClients(event.currentTarge
 $('manualPhone').oninput = event => searchManualBookingClients(event.currentTarget, 'phone');
 manualDialog.addEventListener('close', clearManualClientMatches);
 
-function openManualBooking(day, salonId, services, clock = '') {
+function quickAddButton(){
+  const b=node('button','','quickAdd');
+  b.type='button';
+  b.onclick=()=>{
+    const today=localDay(new Date().toISOString());
+    const id=Number($('calendarFilter').value);
+    openManualBooking(selectedCalendarDay>=today?selectedCalendarDay:today,id,
+      id?selectableServices(calendarData.schedules[id],id):[],'',true);
+  };
+  return b;
+}
+function setupQuickFields(quick,day,id){
+  const box=$('quickFields'), date=$('quickDate'), branch=$('quickSalon'), time=$('manualTime');
+  box.hidden=!quick;
+  date.required=branch.required=quick;
+  date.disabled=branch.disabled=!quick;
+  $('manualContext').hidden=quick;
+  if(!quick){
+    if(box.contains(time.parentElement))$('manualChosenServices').parentElement.after(time.parentElement);
+    time.oninput=null;
+    return;
+  }
+  box.append(time.parentElement);
+  $('quickSalonLabel').textContent=t('salonLabel');
+  $('quickDateLabel').textContent=dayLabel('Дата','תאריך');
+  branch.replaceChildren(new Option(dayLabel('Оберіть салон','בחירת סניף'),''),
+    ...[2,1].filter(i=>calendarData.schedules[i]).map(i=>new Option(t('city'+i),String(i))));
+  branch.value=id?String(id):'';
+  branch.onchange=()=>{
+    clearManualClientMatches();
+    const chosen=Number(branch.value);
+    manualSelection.salonId=chosen;
+    manualSelection.services=[];
+    $('manualServiceSearch').value='';
+    setupManualServicePicker(chosen?selectableServices(calendarData.schedules[chosen],chosen):[]);
+    $('manualStatus').textContent='';
+  };
+  date.min=localDay(new Date().toISOString());
+  date.value=day;
+  const hours=$('quickHours');
+  hours.replaceChildren();
+  const mark=()=>{for(const b of hours.children)b.setAttribute('aria-pressed',String(b.value===time.value.slice(0,2)))};
+  for(let i=0;i<24;i++){
+    const hh=String(i).padStart(2,'0'), b=node('button',hh);
+    b.type='button';b.value=hh;b.setAttribute('aria-label',hh+':00');
+    b.onclick=()=>{time.value=hh+':'+(time.value.slice(3,5)||'00');mark()};
+    hours.append(b);
+  }
+  time.oninput=mark;mark();
+}
+function openManualBooking(day, salonId, services, clock = '', quick=false) {
   manualSelection = {day, salonId, services: []};
   manualPending = null;
   manualForm.reset();
@@ -681,14 +741,18 @@ function openManualBooking(day, salonId, services, clock = '') {
   $('manualSubmit').disabled = false;
   setupManualServicePicker(services);
   for (const field of manualForm.querySelectorAll('input, select')) field.disabled = false;
+  setupQuickFields(quick,day,salonId);
   manualDialog.showModal();
+  if(quick)manualDialog.scrollTop=0;
 }
 $('manualClose').onclick = () => manualDialog.close();
 manualDialog.addEventListener('cancel', event => { if (manualSaving) event.preventDefault(); });
 manualForm.addEventListener('submit', async event => {
   event.preventDefault();
   if (manualSaving || !manualForm.reportValidity()) return;
-  const {day, salonId} = manualSelection;
+  const {salonId} = manualSelection;
+  const quick=!$('quickFields').hidden;
+  const day=quick?$('quickDate').value:manualSelection.day;
   const clock = $('manualTime').value;
   const stamp = bookingLocalTimestamp(day, clock);
   const status = $('manualStatus');
@@ -717,13 +781,14 @@ manualForm.addEventListener('submit', async event => {
   manualSaving = true;
   clearManualClientMatches();
   $('manualSubmit').disabled = $('manualClose').disabled = true;
-  const fields = manualForm.querySelectorAll('input, select, #manualChosenServices button');
+  const fields = manualForm.querySelectorAll('input, select, #manualChosenServices button, #quickHours button');
   for (const field of fields) field.disabled = true;
   status.textContent = dayLabel('Зберігаю…', 'שומרת…');
   let saved = false;
   try {
     const result = await admin(batch ? 'create_manual_bookings' : 'create_booking', {...details, token: manualPending.token});
     saved = true;
+    if(quick){selectedCalendarDay=day;$('calendarMonth').value=day.slice(0,7);}
     status.textContent = dayLabel('Запис збережено.', 'התור נשמר.');
     const tokens = batch ? result.client_tokens : [result.client_token];
     tokens.forEach((token,index) => {
@@ -798,7 +863,7 @@ function createDayView(){
   close.onclick=()=>panel.close();
   panel.onclose=()=>$('adminCalendar').querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
   const shortcuts=node('div','','actions');
-  shortcuts.id='dayViewTools';
+  shortcuts.id='dayViewTools';shortcuts.append(quickAddButton());
   for(const [id,handler] of [['monthSearch',showBookingSearch],['monthVacation',showVacation]]){
     const shortcut=node('button','','secondary');
     shortcut.id=id;shortcut.type='button';shortcut.onclick=handler;
@@ -829,7 +894,7 @@ function createDayView(){
   search.id='calendarBookingSearch';
   search.type='button';
   search.onclick=showBookingSearch;
-  controls.append(search);
+  controls.append(quickAddButton(),search);
   const vacation=node('button','');
   vacation.id='vacationButton';
   vacation.type='button';
@@ -1237,6 +1302,7 @@ function renderDaySchedule(){
   const schedule=$('vitaliaDaySchedule');
   schedule.replaceChildren();
   $('dayViewClose').textContent=dayLabel('Закрити','סגירה');
+  document.querySelectorAll('.quickAdd').forEach(b=>b.textContent=dayLabel('Додати запис','הוספת תור'));
   $('monthSearch').textContent=dayLabel('Пошук бронювань','חיפוש תורים');
   $('monthVacation').textContent=$('vacationButton').textContent=dayLabel('Відпустка','חופשה');
   $('calendarBookingSearch').textContent=dayLabel('Пошук бронювань','חיפוש תורים');
