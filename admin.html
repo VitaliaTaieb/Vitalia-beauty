@@ -1124,7 +1124,7 @@ function renderTimeline(layout,day,salonId,services,today,currentMinute,breaks,m
     position(card,item);
     card.style.left='calc('+(item.lane*100/item.columns)+'% + 2px)';
     card.style.width='calc('+(100/item.columns)+'% - 4px)';
-    bindTimelineBooking(card,item);
+    bindTimelineBooking(card,item,layout);
     lane.append(card);
   }
   for(const item of breaks){
@@ -1404,36 +1404,94 @@ setInterval(updateCalendarClock,1000);
 document.addEventListener('visibilitychange',updateCalendarClock);
 window.addEventListener('pageshow',updateCalendarClock);
 
-function bindTimelineBooking(card,item){
-  bindTimelinePress(card,()=>showMoveBooking(item.booking),()=>showTimelineBooking(item),500);
-}
-
-function bindTimelinePress(card,onHold,onClick,delay){
-  let press;
-  let suppressClick=false;
+function bindTimelineBooking(card,item,layout){
+  let drag=null, ignoreUntil=0;
+  const panel=$('vitaliaDayView');
+  function finish(drop){
+    const d=drag;
+    if(!d)return;
+    drag=null;
+    clearTimeout(d.timer);
+    cancelAnimationFrame(d.frame);
+    if(!d.active)return;
+    if(drop){
+      const dy=d.y-d.start+panel.scrollTop-d.scroll;
+      d.minute=Math.max(layout.from,Math.min(1439,layout.to-(item.to-item.from),item.from+Math.round(dy/d.scale)));
+    }
+    ignoreUntil=performance.now()+650;
+    d.badge.remove();
+    card.style.transform='';
+    card.style.zIndex='';
+    card.style.outline='';
+    if(drop&&panel.open&&card.isConnected){
+      showMoveBooking(item.booking,d.moved?dayTime(d.minute):'');
+    }
+  }
+  function paint(){
+    const d=drag;
+    if(!d?.active)return;
+    if(!panel.open||!card.isConnected){finish(false);return;}
+    const r=panel.getBoundingClientRect();
+    if(d.moved){
+      const edge=d.y<r.top+72?-1:d.y>r.bottom-52?1:0;
+      if(edge)panel.scrollTop+=edge*5;
+    }
+    const dy=d.y-d.start+panel.scrollTop-d.scroll;
+    d.minute=Math.max(layout.from,Math.min(1439,layout.to-(item.to-item.from),item.from+Math.round(dy/d.scale)));
+    card.style.transform='translateY('+((d.minute-item.from)*d.scale)+'px)';
+    d.badge.textContent=dayTime(d.minute);
+    d.badge.style.top=Math.max(r.top+6,Math.min(d.y-78,r.bottom-46))+'px';
+    d.frame=requestAnimationFrame(paint);
+  }
+  function start(p,id){
+    finish(false);
+    const d=drag={id,x:p.clientX,start:p.clientY,y:p.clientY,minute:item.from};
+    d.timer=setTimeout(()=>{
+      if(d!==drag||!card.isConnected)return;
+      d.active=true;
+      d.scroll=panel.scrollTop;
+      d.scale=card.parentElement.clientHeight/(layout.to-layout.from);
+      d.badge=node('output','','');
+      d.badge.style.cssText='position:fixed;left:50%;transform:translateX(-50%);z-index:9999;background:#172134;color:white;padding:6px 16px;border-radius:12px;font:bold 21px system-ui;direction:ltr;pointer-events:none';
+      panel.append(d.badge);
+      card.style.zIndex='12';
+      card.style.outline='3px solid #176bd6';
+      paint();
+    },400);
+  }
+  function move(p){
+    if(!drag)return;
+    const distance=Math.hypot(p.clientX-drag.x,p.clientY-drag.start);
+    if(!drag.active){if(distance>9)finish(false);return;}
+    drag.y=p.clientY;
+    if(distance>3)drag.moved=true;
+  }
+  card.addEventListener('touchstart',e=>{
+    if(e.touches.length!==1){finish(false);return;}
+    const p=e.touches[0];start(p,p.identifier);
+  },{passive:true});
+  card.addEventListener('touchmove',e=>{
+    if(!drag)return;
+    if(e.touches.length!==1||!e.cancelable){finish(false);return;}
+    if(drag.active)e.preventDefault();
+    move(e.touches[0]);
+  },{passive:false});
+  card.addEventListener('touchend',e=>{
+    if(drag?.active&&e.cancelable)e.preventDefault();
+    finish(e.touches.length===0);
+  },{passive:false});
+  card.ontouchcancel=()=>finish(false);
   card.onpointerdown=e=>{
-    if(!e.isPrimary||e.button!==0)return;
-    suppressClick=false;
-    press={id:e.pointerId,x:e.clientX,y:e.clientY,start:performance.now()};
+    if(e.pointerType==='touch'||!e.isPrimary||e.button!==0)return;
+    card.setPointerCapture(e.pointerId);
+    start(e,e.pointerId);
   };
-  card.onpointermove=e=>{
-    if(press?.id===e.pointerId&&Math.hypot(e.clientX-press.x,e.clientY-press.y)>10)press=null;
-  };
-  card.onpointercancel=card.onpointerleave=()=>{press=null;};
-  card.onpointerup=e=>{
-    const held=press?.id===e.pointerId&&performance.now()-press.start>=delay;
-    press=null;
-    if(!held)return;
-    suppressClick=true;
-    onHold();
-  };
+  card.onpointermove=e=>{if(e.pointerType!=='touch'&&drag?.id===e.pointerId)move(e)};
+  card.onpointerup=e=>{if(e.pointerType!=='touch'&&drag?.id===e.pointerId)finish(true)};
+  card.onpointercancel=e=>{if(e.pointerType!=='touch')finish(false)};
   card.oncontextmenu=e=>e.preventDefault();
-  card.onclick=e=>{
-    if(suppressClick&&e.detail){suppressClick=false;return;}
-    onClick();
-  };
+  card.onclick=e=>{if(!e.detail||performance.now()>ignoreUntil)showTimelineBooking(item)};
 }
-
 function showVacation(){
   const dialog=node('dialog','','day-timeline-dialog');
   const form=node('form','');
@@ -1563,7 +1621,7 @@ function showBookingSearch(){
   dialog.showModal();
 }
 
-function showMoveBooking(booking){
+function showMoveBooking(booking,proposedTime=''){
   let dialog=$('dayMoveDialog');
   if(!dialog){
     dialog=node('dialog','','day-timeline-dialog');
@@ -1583,7 +1641,7 @@ function showMoveBooking(booking){
   const time=node('input','');
   time.type='time';
   time.required=true;
-  time.value=dayClock(booking.starts_at);
+  time.value=proposedTime||dayClock(booking.starts_at);
   const dateLabel=node('label',dayLabel('Нова дата','תאריך חדש'));
   dateLabel.append(date);
   const timeLabel=node('label',dayLabel('Новий час','שעה חדשה'));
