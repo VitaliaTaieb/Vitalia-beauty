@@ -163,7 +163,10 @@ label, button, .day-timeline-tick { font-weight: 600; }
 .month-grid button[aria-current="date"] { box-shadow: inset 0 -4px #24588e; font-weight: 800; }
 .month-grid button.selected { outline: 3px solid #244d85; outline-offset: -3px; }
 #vitaliaDayTitle { padding: 6px 10px; border-radius: 8px; background: #e6effc; color: #152e52; }
-#vitaliaToday { background: #173b67; border-color: #173b67; color: #fff; font-weight: 800; }
+#dayViewHeading {flex-wrap:wrap}
+#dayViewHeading h2 {flex:1 1 175px;min-width:0}
+#dayViewHeading .dateActions {display:flex;align-items:center;gap:6px;margin-inline-start:auto}
+#vitaliaToday, #monthToday {width:auto;min-height:44px;flex:none;padding:8px 14px;background: #173b67; border-color: #173b67; color: #fff; font-weight: 800; }
 .day-salon h3 { padding: 8px 12px; border-radius: 8px; color: #000; }
 .day-salon[data-salon-id="1"] h3 { background: #ffdce2; }
 .day-salon[data-salon-id="2"] h3 { background: #dcefff; }
@@ -867,7 +870,7 @@ function goToCalendarDay(day){
     return;
   }
   monthInput.value=month;
-  loadCalendar().catch(error=>msg(error.message,true));
+  return loadCalendar().then(()=>true).catch(error=>{msg(error.message,true);return false;});
 }
 
 function openDayView(){
@@ -913,7 +916,7 @@ function createDayView(){
       date.setUTCDate(date.getUTCDate()+delta);
       goToCalendarDay(date.toISOString().slice(0,10));
     };
-    if(delta===1)controls.append(today);
+
     controls.append(button);
   }
   const clock=node('time','','day-clock');
@@ -928,7 +931,16 @@ function createDayView(){
   vacation.type='button';
   vacation.onclick=showVacation;
   controls.append(vacation);
-  heading.append(title,close);header.append(clock,controls);panel.append(heading,header);
+  const dateActions=node('div','','dateActions');
+  dateActions.append(today,close);
+  const monthToday=today.cloneNode(true);
+  monthToday.id='monthToday';
+  monthToday.onclick=async()=>{
+    const day=localDay(new Date().toISOString());
+    if(await goToCalendarDay(day)!==false && selectedCalendarDay===day)openDayView();
+  };
+  shortcuts.prepend(monthToday);
+  heading.append(title,dateActions);header.append(clock,controls);panel.append(heading,header);
   const schedule=node('div','','');schedule.id='vitaliaDaySchedule';panel.append(schedule);
   $('adminCalendar').insertAdjacentElement('afterend',panel);
   return panel;
